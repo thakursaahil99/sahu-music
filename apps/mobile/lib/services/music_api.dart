@@ -1,3 +1,4 @@
+import 'filters.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -397,8 +398,9 @@ List<Track> rankSearch(String query, List<Track> tracks) {
     }
     score += 60 * inTitle + 30 * matched;
     if (matched == 1) score += 25;
-    if (isHindiLeaning(t)) score += 20;
-    score += min(20.0, log(t.playCount + 1) / ln10 * 4);
+    if (isHindiLeaning(t)) score += 15;
+    // the most played match first (YouTube views): 1k ≈ 21, 10M ≈ 49, 1B ≈ 63
+    score += min(65.0, log(t.playCount + 1) / ln10 * 7);
     if (t.duration > 0 && t.duration < 45) {
       score -= 50; // ringtone-length clip, not a song
     } else if (t.duration > 0 && t.duration < 60) {
@@ -431,9 +433,10 @@ class MusicService {
 
   bool isPlayable(Track t) => t.playable && !blocklist.contains(t.key);
 
+  /// Playable, original songs in English, Hindi, Haryanvi or Pahadi (see filters.dart).
   List<Track> _filter(Iterable<Track> tracks) {
     final seen = <String>{};
-    return tracks.where((t) => isPlayable(t) && seen.add(t.key)).toList();
+    return tracks.where((t) => isPlayable(t) && isAllowedLanguage(t) && isOriginalSong(t) && seen.add(t.key)).toList();
   }
 
   /// All sources in parallel. A slow Internet Archive gets 4.5 s; its answer is cached for next time.
