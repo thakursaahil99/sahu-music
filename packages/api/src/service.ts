@@ -9,13 +9,14 @@ import { RadioProvider } from './radio';
 import { hindiFirst, normalizeText, rankSearch, scoreSearch } from './rank';
 import { isAllowedLanguage } from './language';
 import { isOriginalSong } from './originals';
+import { languageOf, type SongLanguage } from './similar';
 import { filterPlayable, unavailableReason } from './rights';
 import { YoutubeProvider } from './youtube';
 
 export type CategoryStrategyInput =
   | { kind: 'genre'; genre: string }
   /** `years` keeps only tracks released in that inclusive range (tracks without a known year are dropped). */
-  | { kind: 'search'; queries: string[]; years?: readonly [number, number]; youtube?: string[] }
+  | { kind: 'search'; queries: string[]; years?: readonly [number, number]; youtube?: string[]; lang?: SongLanguage }
   | { kind: 'trending' }
   /** Live radio stations tagged with any of these tags. */
   | { kind: 'radio'; tags: string[] }
@@ -336,16 +337,17 @@ export class MusicService {
     const years = strategy.years;
     if (strategy.youtube?.length && this.cfg.youtubeRows && this.provider('youtube') && !(page.offset ?? 0)) {
       // original songs from YouTube first (most viewed first), then the free sources
+      const fits = langFilter(strategy.lang);
       const [yt, rest] = await Promise.all([
-        this.youtubeSearch(strategy.youtube),
+        this.youtubeSearch(strategy.youtube, strategy.lang === 'english' ? 'en' : 'hi'),
         Promise.all(strategy.queries.map((q) => this.searchTracks(q, page).catch(() => [] as Track[]))).then(interleave),
       ]);
       const seen = new Set(yt.map((t) => t.title.toLowerCase()));
-      return [...yt.sort((a, b) => (b.playCount ?? 0) - (a.playCount ?? 0)), ...this.playable(rest).filter((t) => !seen.has(t.title.toLowerCase()))];
+      return [...yt.filter(fits).sort((a, b) => (b.playCount ?? 0) - (a.playCount ?? 0)), ...this.playable(rest).filter((t) => fits(t) && !seen.has(t.title.toLowerCase()))];
     }
     if (!years) {
       const lists = await Promise.all(strategy.queries.map((q) => this.searchTracks(q, page).catch(() => [] as Track[])));
-      return this.playable(interleave(lists));
+      return this.playable(interleave(lists)).filter(langFilter(strategy.lang));
     }
     // Era category: page through bigger provider pages, keep only the requested years.
     const size = page.limit ?? 20;
@@ -362,10 +364,10 @@ export class MusicService {
   }
 
   /** YouTube songs for these searches (build time only: each search costs 100 quota units). */
-  private async youtubeSearch(queries: string[]): Promise<Track[]> {
-    const yt = this.provider('youtube');
+  private async youtubeSearch(queries: string[], relevanceLanguage = 'hi'): Promise<Track[]> {
+    const yt = this.provider('youtube') as YoutubeProvider | null;
     if (!yt) return [];
-    const lists = await Promise.all(queries.map((q) => yt.searchTracks(q, { limit: 50 }).catch(() => [] as Track[])));
+    const lists = await Promise.all(queries.map((q) => yt.searchTracks(q, { limit: 50 }, relevanceLanguage).catch(() => [] as Track[])));
     const seen = new Set<string>();
     return this.playable(interleave(lists)).filter((t) => !seen.has(t.providerTrackId) && !!seen.add(t.providerTrackId));
   }
@@ -389,6 +391,16 @@ export class MusicService {
     c.tracks = this.playable(c.tracks ?? []);
     return c;
   }
+}
+
+/**
+ * Keeps a category in its language. YouTube results come from a search in that language and stay
+ * (English rows still check each song); songs from the free sources must clearly be in the language.
+ */
+function langFilter(lang?: SongLanguage): (t: Track) => boolean {
+  if (!lang) return () => true;
+  if (lang === 'english') return (t) => languageOf(t) === 'english';
+  return (t) => !!t.video || languageOf(t) === lang;
 }
 
 /** Resolve with [] when a slow provider misses its budget (its request continues and fills the cache). */

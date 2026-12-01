@@ -28,7 +28,7 @@ export type CategoryStrategy =
    * `youtube` = YouTube searches that fill the category with the original songs when the site is
    * built (most viewed first); `queries` = the free sources that follow them and fill "Load more".
    */
-  | { kind: 'search'; queries: string[]; years?: readonly [number, number]; youtube?: string[] }
+  | { kind: 'search'; queries: string[]; years?: readonly [number, number]; youtube?: string[]; lang?: Language }
   | { kind: 'trending' }
   | { kind: 'radio'; tags: string[] }
   | { kind: 'youtube-chart' };
@@ -59,20 +59,20 @@ export interface Category {
  */
 export const CATEGORIES: Category[] = [
   // the four languages
-  { slug: 'hindi', name: 'Hindi', local: 'हिंदी', group: 'language', language: 'hindi', blurb: 'New and much-loved Hindi and Bollywood songs', tint: ['#E11D48', '#1A0710'], strategy: { kind: 'search', queries: ['hindi song', 'bollywood'], youtube: ['new hindi songs'] } },
-  { slug: 'haryanvi', name: 'Haryanvi', local: 'हरियाणवी', group: 'language', language: 'haryanvi', blurb: 'Haryanvi hits, from Renuka Panwar to Masoom Sharma', tint: ['#16A34A', '#06140B'], strategy: { kind: 'search', queries: ['haryanvi'], youtube: ['haryanvi songs'] } },
-  { slug: 'pahadi', name: 'Pahadi', local: 'पहाड़ी', group: 'language', language: 'pahadi', blurb: 'Garhwali, Kumaoni and Himachali songs from the hills', tint: ['#0EA5E9', '#04121B'], strategy: { kind: 'search', queries: ['pahadi', 'garhwali', 'himachali'], youtube: ['pahadi songs garhwali', 'himachali nati song'] } },
-  { slug: 'english', name: 'English', local: 'इंग्लिश', group: 'language', language: 'english', blurb: 'The English songs everyone is playing', tint: ['#6366F1', '#0B0B1F'], strategy: { kind: 'search', queries: ['pop', 'english song'], youtube: ['english songs'] } },
+  { slug: 'hindi', name: 'Hindi', local: 'हिंदी', group: 'language', language: 'hindi', blurb: 'New and much-loved Hindi and Bollywood songs', tint: ['#E11D48', '#1A0710'], strategy: { kind: 'search', queries: ['hindi song', 'bollywood'], youtube: ['new hindi songs'], lang: 'hindi' } },
+  { slug: 'haryanvi', name: 'Haryanvi', local: 'हरियाणवी', group: 'language', language: 'haryanvi', blurb: 'Haryanvi hits, from Renuka Panwar to Masoom Sharma', tint: ['#16A34A', '#06140B'], strategy: { kind: 'search', queries: ['haryanvi'], youtube: ['haryanvi songs'], lang: 'haryanvi' } },
+  { slug: 'pahadi', name: 'Pahadi', local: 'पहाड़ी', group: 'language', language: 'pahadi', blurb: 'Garhwali, Kumaoni and Himachali songs from the hills', tint: ['#0EA5E9', '#04121B'], strategy: { kind: 'search', queries: ['pahadi', 'garhwali', 'himachali'], youtube: ['pahadi songs garhwali', 'himachali nati song'], lang: 'pahadi' } },
+  { slug: 'english', name: 'English', local: 'इंग्लिश', group: 'language', language: 'english', blurb: 'The English songs everyone is playing', tint: ['#6366F1', '#0B0B1F'], strategy: { kind: 'search', queries: ['pop', 'english song'], youtube: ['top english songs'], lang: 'english' } },
   // charts
   { slug: 'bollywood-top', name: 'Trending in India', group: 'chart', language: 'hindi', blurb: 'The most played songs in India right now', tint: ['#F43F5E', '#141414'], strategy: { kind: 'youtube-chart' }, needs: 'youtube' },
   // moods (Hindi)
-  { slug: 'romantic', name: 'Romantic', local: 'प्यार', group: 'mood', language: 'hindi', blurb: 'Love songs', tint: ['#DB2777', '#1A0612'], strategy: { kind: 'search', queries: ['romantic hindi', 'love song hindi'], youtube: ['romantic hindi songs'] } },
-  { slug: 'sad', name: 'Sad', local: 'दर्द', group: 'mood', language: 'hindi', blurb: 'For the quiet hours', tint: ['#475569', '#0B0F16'], strategy: { kind: 'search', queries: ['sad hindi'], youtube: ['sad hindi songs'] } },
-  { slug: 'party', name: 'Party', local: 'पार्टी', group: 'mood', language: 'hindi', blurb: 'Turn it up', tint: ['#C026D3', '#160619'], strategy: { kind: 'search', queries: ['party hindi'], youtube: ['hindi party songs'] } },
-  { slug: 'old-hindi', name: 'Purane Gaane', local: 'पुराने गाने', group: 'mood', language: 'hindi', blurb: 'Golden-era Hindi film songs', tint: ['#B45309', '#170D04'], strategy: { kind: 'search', queries: ['old hindi'], youtube: ['old hindi songs'] } },
-  { slug: '90s-classics', name: '90s Hindi', local: '90 के गाने', group: 'mood', language: 'hindi', blurb: 'Kumar Sanu, Udit Narayan, Alka Yagnik and the 90s', tint: ['#7C3AED', '#100720'], strategy: { kind: 'search', queries: ['90s hindi'], youtube: ['90s hindi songs'] } },
-  { slug: 'bhajan', name: 'Bhajan', local: 'भजन', group: 'mood', language: 'hindi', blurb: 'Bhajans, aarti and devotional songs', tint: ['#EA580C', '#1A0A03'], strategy: { kind: 'search', queries: ['bhajan', 'aarti'], youtube: ['hindi bhajan'] } },
-  { slug: 'ghazal-qawwali', name: 'Ghazal & Sufi', local: 'ग़ज़ल', group: 'mood', language: 'hindi', blurb: 'Ghazals, qawwali and sufi songs', tint: ['#A16207', '#170F03'], strategy: { kind: 'search', queries: ['ghazal', 'qawwali'] } },
+  { slug: 'romantic', name: 'Romantic', local: 'प्यार', group: 'mood', language: 'hindi', blurb: 'Love songs', tint: ['#DB2777', '#1A0612'], strategy: { kind: 'search', queries: ['romantic hindi', 'love song hindi'], youtube: ['romantic hindi songs'], lang: 'hindi' } },
+  { slug: 'sad', name: 'Sad', local: 'दर्द', group: 'mood', language: 'hindi', blurb: 'For the quiet hours', tint: ['#475569', '#0B0F16'], strategy: { kind: 'search', queries: ['sad hindi'], youtube: ['sad hindi songs'], lang: 'hindi' } },
+  { slug: 'party', name: 'Party', local: 'पार्टी', group: 'mood', language: 'hindi', blurb: 'Turn it up', tint: ['#C026D3', '#160619'], strategy: { kind: 'search', queries: ['party hindi'], youtube: ['hindi party songs'], lang: 'hindi' } },
+  { slug: 'old-hindi', name: 'Purane Gaane', local: 'पुराने गाने', group: 'mood', language: 'hindi', blurb: 'Golden-era Hindi film songs', tint: ['#B45309', '#170D04'], strategy: { kind: 'search', queries: ['old hindi', 'kishore kumar'], youtube: ['kishore kumar lata mangeshkar song', 'mohammed rafi song'], lang: 'hindi' } },
+  { slug: '90s-classics', name: '90s Hindi', local: '90 के गाने', group: 'mood', language: 'hindi', blurb: 'Kumar Sanu, Udit Narayan, Alka Yagnik and the 90s', tint: ['#7C3AED', '#100720'], strategy: { kind: 'search', queries: ['90s hindi', 'kumar sanu'], youtube: ['kumar sanu alka yagnik song', 'udit narayan song 90s'], lang: 'hindi' } },
+  { slug: 'bhajan', name: 'Bhajan', local: 'भजन', group: 'mood', language: 'hindi', blurb: 'Bhajans, aarti and devotional songs', tint: ['#EA580C', '#1A0A03'], strategy: { kind: 'search', queries: ['bhajan', 'aarti'], youtube: ['hindi bhajan'], lang: 'hindi' } },
+  { slug: 'ghazal-qawwali', name: 'Ghazal & Sufi', local: 'ग़ज़ल', group: 'mood', language: 'hindi', blurb: 'Ghazals, qawwali and sufi songs', tint: ['#A16207', '#170F03'], strategy: { kind: 'search', queries: ['ghazal', 'qawwali'], lang: 'hindi' } },
   // live radio (Hindi stations)
   { slug: 'bollywood-radio', name: 'Bollywood Radio', group: 'radio', language: 'hindi', blurb: 'Live Bollywood stations playing full songs non-stop', tint: ['#BE123C', '#141414'], strategy: { kind: 'radio', tags: ['bollywood', 'hindi'] } },
   { slug: 'retro-radio', name: 'Retro Hindi Radio', group: 'radio', language: 'hindi', blurb: 'Live stations for 90s and golden-era Hindi songs', tint: ['#92400E', '#141414'], strategy: { kind: 'radio', tags: ['bollywood 90s', 'retro bollywood', 'purane', 'old hindi', 'kishore', 'rafi', 'lata', 'mukesh'] } },

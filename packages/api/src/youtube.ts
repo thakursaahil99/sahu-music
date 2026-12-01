@@ -188,7 +188,7 @@ export class YoutubeProvider implements MusicProvider {
    * 50 songs per page (the most YouTube allows for the same 100-unit cost). "Load more" asks for
    * the next page with YouTube's page token; each further page costs another 100 units.
    */
-  async searchTracks(query: string, page: PageOpts = {}): Promise<Track[]> {
+  async searchTracks(query: string, page: PageOpts = {}, relevanceLanguage = 'hi'): Promise<Track[]> {
     if (!this.isConfigured()) return [];
     const pageNo = Math.floor((page.offset ?? 0) / PAGE_SIZE);
     const tokens = this.pageTokens.get(query) ?? [''];
@@ -201,7 +201,7 @@ export class YoutubeProvider implements MusicProvider {
       videoSyndicated: 'true',
       videoCategoryId: 10, // Music
       regionCode: this.region,
-      relevanceLanguage: 'hi',
+      relevanceLanguage,
       safeSearch: 'moderate',
       maxResults: PAGE_SIZE,
       q: query,
