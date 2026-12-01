@@ -15,12 +15,12 @@ export function PageHeader({ eyebrow, title, subtitle, icon, children }: { eyebr
     <header className="mb-8 flex flex-wrap items-end justify-between gap-4 animate-fade-up">
       <div className="flex min-w-0 items-center gap-4">
         {icon && (
-          <span className="hidden h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-gold-soft via-gold to-[#FF7A59] text-ink shadow-glow sm:flex" aria-hidden="true">
+          <span className="hidden h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-pulse-soft via-pulse to-[#C2185B] text-white shadow-glow sm:flex" aria-hidden="true">
             <Icon name={icon} size={26} />
           </span>
         )}
         <div className="min-w-0">
-          {eyebrow && <p className="text-[11px] font-bold uppercase tracking-[0.22em] text-gold">{eyebrow}</p>}
+          {eyebrow && <p className="text-[11px] font-bold uppercase tracking-[0.22em] text-pulse">{eyebrow}</p>}
           <h1 className="text-[2rem] font-bold leading-tight text-white md:text-[2.6rem]">{title}</h1>
           {subtitle && <p className="mt-1 text-sm text-white/60">{subtitle}</p>}
         </div>
@@ -41,7 +41,7 @@ export function Segmented<T extends string>({ items, value, onChange, label }: {
           role="tab"
           aria-selected={value === t.id}
           onClick={() => onChange(t.id)}
-          className={`shrink-0 rounded-full px-3 py-1.5 text-[13px] font-semibold transition duration-200 sm:px-4 sm:text-sm ${value === t.id ? 'bg-white text-ink' : 'text-white/70 hover:bg-white/[0.06] hover:text-white'}`}
+          className={`shrink-0 rounded-full px-3 py-1.5 text-[13px] font-semibold transition duration-200 sm:px-4 sm:text-sm ${value === t.id ? 'bg-pulse text-white' : 'text-white/70 hover:bg-white/[0.06] hover:text-white'}`}
         >
           {t.label}
         </button>
@@ -55,8 +55,11 @@ export function Section({ title, subtitle, href, children }: { title: string; su
     <section className="mb-9 md:mb-11">
       <div className="mb-3.5 flex items-end justify-between gap-4">
         <div className="min-w-0">
-          <h2 className="text-[1.3rem] font-bold leading-tight text-white md:text-[1.7rem]">{title}</h2>
-          {subtitle && <p className="mt-0.5 truncate text-[13px] text-white/50 md:text-sm">{subtitle}</p>}
+          <h2 className="flex items-center gap-2.5 text-[1.3rem] font-bold leading-tight text-white md:text-[1.7rem]">
+            <span className="ecg-mark" aria-hidden="true" />
+            {title}
+          </h2>
+          {subtitle && <p className="mt-0.5 truncate pl-[2.525rem] text-[13px] text-white/50 md:text-sm">{subtitle}</p>}
         </div>
         {href && (
           <Link href={href} className="inline-flex shrink-0 items-center gap-0.5 rounded-full px-2 py-1 text-[13px] font-bold text-white/55 transition hover:text-white">
@@ -112,7 +115,7 @@ export function ListSkeleton({ count = 8 }: { count?: number }) {
 export function ErrorState({ message, onRetry }: { message: string; onRetry?: () => void }) {
   return (
     <div className="rounded-3xl bg-white/[0.03] p-6 text-center ring-1 ring-white/[0.07]" role="alert">
-      <Icon name="wifiOff" size={28} className="mx-auto text-gold" />
+      <Icon name="wifiOff" size={28} className="mx-auto text-pulse" />
       <p className="mt-3 text-sm text-muted">{message}</p>
       {onRetry && (
         <button onClick={onRetry} className="btn-outline mt-4">
@@ -126,7 +129,7 @@ export function ErrorState({ message, onRetry }: { message: string; onRetry?: ()
 export function EmptyState({ title, text, children }: { title: string; text?: string; children?: ReactNode }) {
   return (
     <div className="animate-fade-up rounded-3xl border border-dashed border-white/10 p-8 text-center">
-      <Icon name="music" size={30} className="mx-auto text-gold/70" />
+      <Icon name="music" size={30} className="mx-auto text-pulse/70" />
       <p className="mt-3 font-semibold text-white">{title}</p>
       {text && <p className="mx-auto mt-1 max-w-md text-sm text-muted">{text}</p>}
       {children && <div className="mt-4">{children}</div>}
@@ -270,15 +273,15 @@ export function Toggle({ checked, onChange, label, hint }: { checked: boolean; o
         {hint && <span className="block text-xs text-muted">{hint}</span>}
       </span>
       <input type="checkbox" className="peer sr-only" checked={checked} onChange={(e) => onChange(e.target.checked)} />
-      <span className="relative h-6 w-11 shrink-0 rounded-full bg-white/15 transition peer-checked:bg-gold peer-focus-visible:ring-2 peer-focus-visible:ring-gold-soft after:absolute after:left-0.5 after:top-0.5 after:h-5 after:w-5 after:rounded-full after:bg-white after:transition peer-checked:after:translate-x-5" />
+      <span className="relative h-6 w-11 shrink-0 rounded-full bg-white/15 transition peer-checked:bg-pulse peer-focus-visible:ring-2 peer-focus-visible:ring-pulse-soft after:absolute after:left-0.5 after:top-0.5 after:h-5 after:w-5 after:rounded-full after:bg-white after:transition peer-checked:after:translate-x-5" />
     </label>
   );
 }
 
 export function ConfigNotice({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <div className="rounded-2xl bg-gold/10 p-4 text-sm text-gold-soft ring-1 ring-gold/30" role="note">
-      <p className="flex items-center gap-2 font-semibold text-gold">
+    <div className="rounded-2xl bg-pulse/10 p-4 text-sm text-pulse-soft ring-1 ring-pulse/30" role="note">
+      <p className="flex items-center gap-2 font-semibold text-pulse">
         <Icon name="info" size={18} /> {title}
       </p>
       <div className="mt-2 space-y-1 text-white/80">{children}</div>

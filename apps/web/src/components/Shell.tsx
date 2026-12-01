@@ -8,6 +8,7 @@ import { useSongColor } from '@/lib/color';
 import { useOnline } from '@/lib/hooks';
 import { music } from '@/lib/music';
 import { usePlayer } from '@/lib/player';
+import { EcgLine, PulseHeart } from './Heartbeat';
 import { Icon, type IconName } from './icons';
 import { BuiltByBadge, Logo, LogoMark } from './Logo';
 import { FullPlayer, MiniPlayer } from './players';
@@ -38,7 +39,7 @@ function InstallButton({ className = '', iconOnly = false }: { className?: strin
   if (!canInstall) return null;
   if (iconOnly) {
     return (
-      <button type="button" onClick={() => void install()} className={`icon-btn text-gold ${className}`} aria-label="Install SAHU MUSIC">
+      <button type="button" onClick={() => void install()} className={`icon-btn text-pulse ${className}`} aria-label="Install SAHU MUSIC">
         <Icon name="plus" size={20} />
       </button>
     );
@@ -50,6 +51,22 @@ function InstallButton({ className = '', iconOnly = false }: { className?: strin
   );
 }
 
+
+/** Desktop sidebar card: the song that is playing, with its heartbeat. */
+function NowPulse() {
+  const { current, isPlaying, setFullOpen } = usePlayer();
+  if (!current) return null;
+  return (
+    <button type="button" onClick={() => setFullOpen(true)} className="surface surface-hover block w-full rounded-2xl p-3 text-left" aria-label={`Now playing: ${current.title}. Open full player`}>
+      <span className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.2em] text-dyn">
+        <PulseHeart size={13} playing={isPlaying} /> {isPlaying ? 'Now pulsing' : 'Paused'}
+      </span>
+      <span className="mt-1.5 block truncate text-sm font-bold text-white">{current.title}</span>
+      <span className="block truncate text-xs text-white/55">{current.artist}</span>
+      <EcgLine playing={isPlaying} height={26} className="mt-2" />
+    </button>
+  );
+}
 
 export function Shell({ children }: { children: ReactNode }) {
   const pathname = norm(usePathname() || '/');
@@ -71,13 +88,13 @@ export function Shell({ children }: { children: ReactNode }) {
   const sideLink = 'flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium text-white/65 transition hover:bg-white/[0.06] hover:text-white';
 
   return (
-    <div className="app-backdrop relative flex h-dvh flex-col overflow-hidden md:gap-2 md:p-2 md:pt-[max(0.5rem,env(safe-area-inset-top))]">
-      <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[90] focus:rounded focus:bg-gold focus:px-3 focus:py-2 focus:text-ink">
+    <div className="app-backdrop relative flex h-dvh flex-col overflow-hidden">
+      <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[90] focus:rounded focus:bg-pulse focus:px-3 focus:py-2 focus:text-white">
         Skip to content
       </a>
-      <div className="relative flex min-h-0 flex-1 md:gap-2">
+      <div className="relative flex min-h-0 flex-1">
         {/* Tablet: slim icon rail */}
-        <aside className="panel hidden w-[78px] shrink-0 flex-col items-center gap-1 overflow-y-auto py-4 md:flex lg:hidden" aria-label="Sidebar">
+        <aside className="hidden w-[78px] shrink-0 flex-col items-center gap-1 overflow-y-auto border-r border-white/[0.06] bg-black/30 py-4 md:flex lg:hidden" aria-label="Sidebar">
           <Link href="/" aria-label="SAHU MUSIC home" className="mb-4 transition hover:opacity-90">
             <LogoMark size={42} />
           </Link>
@@ -88,7 +105,7 @@ export function Shell({ children }: { children: ReactNode }) {
                 href={n.href}
                 aria-current={isActive(n.href) ? 'page' : undefined}
                 className={`flex w-16 flex-col items-center gap-1 rounded-2xl py-2.5 text-[10px] font-bold transition ${
-                  isActive(n.href) ? 'bg-white/[0.08] text-gold' : 'text-white/60 hover:bg-white/[0.05] hover:text-white'
+                  isActive(n.href) ? 'bg-white/[0.08] text-pulse' : 'text-white/60 hover:bg-white/[0.05] hover:text-white'
                 }`}
               >
                 <Icon name={n.icon} size={22} />
@@ -106,14 +123,14 @@ export function Shell({ children }: { children: ReactNode }) {
             <Link href="/settings" className="icon-btn text-white/60 hover:text-white" aria-label="Settings">
               <Icon name="settings" size={20} />
             </Link>
-            <Link href={accountHref} aria-label={accountLabel} className="mt-1 flex h-10 w-10 items-center justify-center rounded-full bg-gradient-to-br from-gold-soft via-gold to-[#FF7A59] text-sm font-extrabold text-ink">
+            <Link href={accountHref} aria-label={accountLabel} className="mt-1 flex h-10 w-10 items-center justify-center rounded-full bg-gradient-to-br from-pulse-soft via-pulse to-[#C2185B] text-sm font-extrabold text-white">
               {initial}
             </Link>
           </div>
         </aside>
 
         {/* Desktop sidebar */}
-        <aside className="panel hidden w-64 shrink-0 flex-col overflow-y-auto p-5 lg:flex" aria-label="Sidebar">
+        <aside className="hidden w-[17rem] shrink-0 flex-col overflow-y-auto border-r border-white/[0.06] bg-black/30 p-5 lg:flex" aria-label="Sidebar">
           <Link href="/" aria-label="SAHU MUSIC home" className="transition hover:opacity-90">
             <Logo />
           </Link>
@@ -124,11 +141,11 @@ export function Shell({ children }: { children: ReactNode }) {
                 href={n.href}
                 aria-current={isActive(n.href) ? 'page' : undefined}
                 className={`group relative flex items-center gap-3 rounded-2xl px-3 py-2.5 text-[15px] font-semibold transition ${
-                  isActive(n.href) ? 'bg-white/[0.07] text-white' : 'text-white/65 hover:bg-white/[0.04] hover:text-white'
+                  isActive(n.href) ? 'bg-pulse/[0.14] text-white ring-1 ring-pulse/25' : 'text-white/65 hover:bg-white/[0.05] hover:text-white'
                 }`}
               >
-                {isActive(n.href) && <span className="absolute -left-5 top-1/2 h-6 w-1 -translate-y-1/2 rounded-r-full bg-gold shadow-glow" aria-hidden="true" />}
-                <Icon name={n.icon} size={21} className={isActive(n.href) ? 'text-gold' : 'text-white/70 group-hover:text-white'} />
+                {isActive(n.href) && <span className="absolute -left-5 top-1/2 h-7 w-1 -translate-y-1/2 rounded-r-full bg-pulse shadow-glow" aria-hidden="true" />}
+                <Icon name={n.icon} size={21} className={isActive(n.href) ? 'text-pulse' : 'text-white/70 group-hover:text-white'} />
                 {n.label}
               </Link>
             ))}
@@ -144,26 +161,27 @@ export function Shell({ children }: { children: ReactNode }) {
             <Link href="/library?tab=playlists" className={sideLink}>
               <Icon name="queue" size={18} /> Playlists
             </Link>
-            <Link href="/settings" className={`${sideLink} ${isActive('/settings') ? '!text-gold' : ''}`}>
+            <Link href="/settings" className={`${sideLink} ${isActive('/settings') ? '!text-pulse' : ''}`}>
               <Icon name="settings" size={18} /> Settings
             </Link>
           </div>
           <div className="mt-auto space-y-3 pt-6">
-            <Link href="/download" className="sheen block rounded-2xl bg-gradient-to-br from-gold/25 via-[#FF7A59]/15 to-rose/15 p-4 ring-1 ring-gold/25 transition hover:ring-gold/50">
+            <NowPulse />
+            <Link href="/download" className="sheen block rounded-2xl bg-gradient-to-br from-pulse/25 via-[#C2185B]/15 to-rose/15 p-4 ring-1 ring-pulse/25 transition hover:ring-pulse/50">
               <span className="flex items-center gap-2 text-sm font-bold text-white">
-                <Icon name="download" size={18} className="text-gold" /> Android app
+                <Icon name="download" size={18} className="text-pulse" /> Android app
               </span>
               <span className="mt-1 block text-xs text-white/60">Lock-screen controls, background play.</span>
             </Link>
             <InstallButton className="w-full" />
             <Link href={accountHref} className="surface surface-hover flex items-center gap-3 rounded-2xl px-3 py-2.5 text-sm font-semibold text-white">
-              <span className="flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-br from-gold-soft via-gold to-[#FF7A59] font-extrabold text-ink">{initial}</span>
+              <span className="flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-br from-pulse-soft via-pulse to-[#C2185B] font-extrabold text-white">{initial}</span>
               <span className="truncate">{accountLabel}</span>
             </Link>
           </div>
         </aside>
 
-        <main id="main" ref={mainRef} className="main-panel min-w-0 flex-1 overflow-y-auto md:rounded-3xl md:ring-1 md:ring-white/[0.06]" tabIndex={-1}>
+        <main id="main" ref={mainRef} className="main-panel min-w-0 flex-1 overflow-y-auto" tabIndex={-1}>
           {/* Phone top bar: starts below the status bar / notch when the app is drawn edge to edge */}
           <header className="glass sticky top-0 z-20 flex items-center justify-between gap-2 border-b border-white/[0.05] px-4 pb-3 pt-[calc(env(safe-area-inset-top)+0.75rem)] md:hidden">
             <Link href="/" aria-label="SAHU MUSIC home, built by Sahil Thakur" className="min-w-0">
@@ -182,17 +200,17 @@ export function Shell({ children }: { children: ReactNode }) {
               <Link href="/settings" className="icon-btn text-white/80" aria-label="Settings">
                 <Icon name="settings" size={20} />
               </Link>
-              <Link href={accountHref} aria-label={user ? 'Profile' : 'Log in'} className="ml-1 flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-br from-gold-soft via-gold to-[#FF7A59] text-xs font-extrabold text-ink">
+              <Link href={accountHref} aria-label={user ? 'Profile' : 'Log in'} className="ml-1 flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-br from-pulse-soft via-pulse to-[#C2185B] text-xs font-extrabold text-white">
                 {initial}
               </Link>
             </div>
           </header>
 
           {/* Tablet & desktop top bar */}
-          <header className="glass sticky top-0 z-20 hidden items-center gap-3 border-b border-white/[0.05] px-6 py-3 md:flex md:rounded-t-3xl lg:px-8">
+          <header className="glass sticky top-0 z-20 hidden items-center gap-3 border-b border-white/[0.05] px-6 py-3 md:flex lg:px-8">
             <div className="min-w-0 flex-1">{!pathname.startsWith('/search') && <QuickSearch />}</div>
             <BuiltByBadge />
-            <Link href="/download" className="btn-gold !px-4 !py-2" aria-label="Get the app">
+            <Link href="/download" className="btn-pulse !px-4 !py-2" aria-label="Get the app">
               <Icon name="download" size={16} /> <span className="hidden lg:inline">Get the app</span>
             </Link>
           </header>
@@ -203,7 +221,7 @@ export function Shell({ children }: { children: ReactNode }) {
             </div>
           )}
           {demo && online && (
-            <div className="bg-gold/15 px-4 py-2 text-center text-sm text-gold-soft" role="status">
+            <div className="bg-pulse/15 px-4 py-2 text-center text-sm text-pulse-soft" role="status">
               Demo mode: showing original SAHU MUSIC sample audio because the live catalogue is {process.env.NEXT_PUBLIC_DEMO_MODE === 'true' ? 'switched off' : 'unreachable'}.
             </div>
           )}
@@ -217,7 +235,7 @@ export function Shell({ children }: { children: ReactNode }) {
             <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
               <span>© {new Date().getFullYear()} SAHU MUSIC · Har Gaana, Ek Jagah.</span>
               <span>
-                Built by <span className="font-semibold text-gold">Sahil Thakur</span>
+                Built by <span className="font-semibold text-pulse">Sahil Thakur</span>
               </span>
               <Link href="/about" className="hover:text-white">About</Link>
               <Link href="/download" className="hover:text-white">Download app</Link>
@@ -235,8 +253,8 @@ export function Shell({ children }: { children: ReactNode }) {
       <MiniPlayer />
 
       {/* Phone bottom navigation: a floating bar */}
-      <nav className="pb-safe relative z-30 px-3 pt-1.5 md:hidden" aria-label="Main">
-        <div className="glass mb-2 grid grid-cols-4 rounded-2xl p-1 ring-1 ring-white/10">
+      <nav className="pb-safe glass relative z-30 mt-1.5 border-t border-white/[0.07] md:hidden" aria-label="Main">
+        <div className="grid grid-cols-4 px-2 pb-1 pt-1.5">
           {NAV.map((n) => {
             const on = isActive(n.href);
             return (
@@ -244,9 +262,10 @@ export function Shell({ children }: { children: ReactNode }) {
                 key={n.href}
                 href={n.href}
                 aria-current={on ? 'page' : undefined}
-                className={`flex flex-col items-center gap-0.5 rounded-xl py-1.5 text-[10.5px] font-bold transition active:scale-95 ${on ? 'bg-white/[0.08] text-gold' : 'text-white/60'}`}
+                className={`relative flex flex-col items-center gap-0.5 rounded-xl py-1.5 text-[10.5px] font-bold transition active:scale-95 ${on ? 'text-pulse' : 'text-white/55'}`}
               >
-                <Icon name={n.icon} size={21} />
+                {on && <span className="absolute -top-1.5 h-[3px] w-8 rounded-full bg-pulse shadow-glow" aria-hidden="true" />}
+                <Icon name={n.icon} size={22} />
                 {n.label}
               </Link>
             );

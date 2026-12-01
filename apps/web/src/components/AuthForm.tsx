@@ -101,12 +101,12 @@ export function AuthForm({ mode }: { mode: 'login' | 'signup' }) {
           {signup && <p className="mt-1 text-xs text-muted">At least 8 characters with a letter and a number.</p>}
         </div>
         {error && <p className="rounded-lg bg-red-950/60 px-3 py-2 text-sm text-red-300" role="alert">{error}</p>}
-        {notice && <p className="rounded-lg bg-gold/10 px-3 py-2 text-sm text-gold-soft" role="status">{notice}</p>}
-        <button type="submit" className="btn-gold w-full" disabled={!configured || busy}>
+        {notice && <p className="rounded-lg bg-pulse/10 px-3 py-2 text-sm text-pulse-soft" role="status">{notice}</p>}
+        <button type="submit" className="btn-pulse w-full" disabled={!configured || busy}>
           {busy ? 'Please wait…' : signup ? 'Sign up' : 'Log in'}
         </button>
         {!signup && (
-          <button type="button" onClick={forgot} disabled={!configured} className="block w-full text-center text-sm text-muted hover:text-gold disabled:opacity-50">
+          <button type="button" onClick={forgot} disabled={!configured} className="block w-full text-center text-sm text-muted hover:text-pulse disabled:opacity-50">
             Forgot password?
           </button>
         )}
@@ -114,7 +114,7 @@ export function AuthForm({ mode }: { mode: 'login' | 'signup' }) {
 
       <p className="mt-5 text-center text-sm text-muted">
         {signup ? 'Already have an account? ' : 'New to SAHU MUSIC? '}
-        <Link href={signup ? '/login' : '/signup'} className="font-semibold text-gold hover:text-gold-soft">
+        <Link href={signup ? '/login' : '/signup'} className="font-semibold text-pulse hover:text-pulse-soft">
           {signup ? 'Log in' : 'Create an account'}
         </Link>
       </p>
@@ -123,7 +123,7 @@ export function AuthForm({ mode }: { mode: 'login' | 'signup' }) {
       </p>
       {signup && (
         <p className="mt-4 text-center text-xs text-muted">
-          By signing up you agree to our <Link href="/terms" className="text-gold">Terms</Link> and <Link href="/privacy" className="text-gold">Privacy Policy</Link>.
+          By signing up you agree to our <Link href="/terms" className="text-pulse">Terms</Link> and <Link href="/privacy" className="text-pulse">Privacy Policy</Link>.
         </p>
       )}
     </div>

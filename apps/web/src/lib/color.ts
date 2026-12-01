@@ -4,8 +4,8 @@ import { useEffect } from 'react';
 
 type RGB = [number, number, number];
 
-/** Brand gold: used when a cover's colour cannot be read (no cover, or the server forbids it). */
-export const DEFAULT_RGB: RGB = [246, 183, 60];
+/** Brand pulse: used when a cover's colour cannot be read (no cover, or the server forbids it). */
+export const DEFAULT_RGB: RGB = [255, 59, 92];
 
 const cache = new Map<string, Promise<RGB | null>>();
 

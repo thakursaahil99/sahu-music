@@ -41,16 +41,16 @@ function ArtistInner() {
           <img src={a.cover} alt="" className="absolute inset-0 h-full w-full object-cover opacity-30" loading="lazy" />
         )}
         <div className="relative flex flex-col items-center gap-5 bg-gradient-to-t from-ink via-ink/60 to-transparent p-6 text-center md:flex-row md:items-end md:p-10 md:text-left">
-          <Artwork src={a.image} alt={a.name} size="lg" rounded="rounded-full" className="h-36 w-36 shrink-0 ring-2 ring-gold/50 md:h-44 md:w-44" />
+          <Artwork src={a.image} alt={a.name} size="lg" rounded="rounded-full" className="h-36 w-36 shrink-0 ring-2 ring-pulse/50 md:h-44 md:w-44" />
           <div className="min-w-0">
-            <p className="text-xs font-bold uppercase tracking-[0.3em] text-gold">{a.verified ? 'Verified artist' : 'Artist'}</p>
+            <p className="text-xs font-bold uppercase tracking-[0.3em] text-pulse">{a.verified ? 'Verified artist' : 'Artist'}</p>
             <h1 className="mt-1 break-words text-3xl font-extrabold text-white md:text-5xl">{a.name}</h1>
             <p className="mt-2 text-sm text-muted">
               {a.followerCount != null && `${formatCount(a.followerCount)} followers`}
               {a.trackCount != null && ` · ${formatCount(a.trackCount)} tracks`}
             </p>
             <div className="mt-4 flex flex-wrap justify-center gap-3 md:justify-start">
-              <button type="button" className="btn-gold" disabled={tracks.items.length === 0} onClick={() => playQueue(tracks.items, 0)}>
+              <button type="button" className="btn-pulse" disabled={tracks.items.length === 0} onClick={() => playQueue(tracks.items, 0)}>
                 <Icon name="play" size={18} /> Play
               </button>
               {a.permalink && (

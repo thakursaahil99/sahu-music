@@ -64,7 +64,7 @@ export function Artwork({
         // eslint-disable-next-line @next/next/no-img-element
         <img ref={imgRef} src={url} alt={alt} loading={eager ? 'eager' : 'lazy'} decoding="async" onError={next} className="h-full w-full object-cover" />
       ) : (
-        <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-coal-light to-ink text-gold/60" aria-label={alt} role="img">
+        <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-coal-light to-ink text-pulse/60" aria-label={alt} role="img">
           <Icon name="music" size={size === 'sm' ? 18 : 40} />
         </div>
       )}

@@ -29,7 +29,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
           <div
             key={t.id}
             className={`animate-fade-in rounded-full px-4 py-2 text-sm font-medium shadow-lg ${
-              t.kind === 'error' ? 'bg-red-600 text-white' : 'bg-gold text-ink'
+              t.kind === 'error' ? 'bg-red-600 text-white' : 'bg-pulse text-white'
             }`}
           >
             {t.text}

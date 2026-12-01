@@ -57,7 +57,7 @@ export function VideoStage() {
             ? 'fixed z-[55] overflow-hidden rounded-2xl bg-black shadow-glow-lg ring-1 ring-white/10'
             : // floating dock above the mini player (and above the bottom navigation on phones)
               // (a corner card from small tablets up, so it never covers the whole page)
-              'fixed bottom-[calc(8.75rem+env(safe-area-inset-bottom))] left-3 right-3 z-40 overflow-hidden rounded-2xl bg-black shadow-lift ring-1 ring-gold/30 animate-pop-in sm:left-auto sm:right-4 sm:w-[22.25rem] md:bottom-[6.5rem] lg:right-5'
+              'fixed bottom-[calc(8.75rem+env(safe-area-inset-bottom))] left-3 right-3 z-40 overflow-hidden rounded-2xl bg-black shadow-lift ring-1 ring-pulse/30 animate-pop-in sm:left-auto sm:right-4 sm:w-[22.25rem] md:bottom-[6.5rem] lg:right-5'
       }
     >
       {video && !inSlot && (
@@ -66,11 +66,11 @@ export function VideoStage() {
           <span className="min-w-0 flex-1 truncate">{current?.title}</span>
           {appUrl && (
             // continue in the YouTube app (its own mini window works there); stop the copy here
-            <a href={appUrl} target="_blank" rel="noopener noreferrer" onClick={() => isPlaying && toggle()} className="icon-btn !h-8 !w-8 text-white/80 hover:text-gold" aria-label="Open in YouTube app" title="Open in YouTube app">
+            <a href={appUrl} target="_blank" rel="noopener noreferrer" onClick={() => isPlaying && toggle()} className="icon-btn !h-8 !w-8 text-white/80 hover:text-pulse" aria-label="Open in YouTube app" title="Open in YouTube app">
               <Icon name="external" size={16} />
             </a>
           )}
-          <button type="button" onClick={() => setFullOpen(true)} className="icon-btn !h-8 !w-8 text-white/80 hover:text-gold" aria-label="Open full player">
+          <button type="button" onClick={() => setFullOpen(true)} className="icon-btn !h-8 !w-8 text-white/80 hover:text-pulse" aria-label="Open full player">
             <Icon name="chevronDown" size={16} className="rotate-180" />
           </button>
           <button type="button" onClick={stop} className="icon-btn !h-8 !w-8 text-white/80 hover:text-white" aria-label="Close video">

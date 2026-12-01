@@ -7,7 +7,7 @@ export default function TermsPage() {
     <article className="prose-sahu mx-auto max-w-3xl">
       <h1 className="text-3xl font-extrabold text-white">Terms &amp; Conditions</h1>
       <p className="mt-2 !text-muted">Last updated: 11 November 2026</p>
-      <p className="mt-4 rounded-lg border border-gold/30 bg-gold/10 p-3 !text-gold-soft">
+      <p className="mt-4 rounded-lg border border-pulse/30 bg-pulse/10 p-3 !text-pulse-soft">
         This is a plain-language template supplied with the SAHU MUSIC source code. The operator of this deployment should have it reviewed for their
         jurisdiction before launch.
       </p>

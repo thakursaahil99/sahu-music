@@ -30,7 +30,7 @@ function TopResult({ track, list }: { track: Track; list: Track[] }) {
         type="button"
         onClick={() => (active ? toggle() : playQueue(list, 0))}
         aria-label={active && isPlaying ? `Pause ${track.title}` : `Play ${track.title}`}
-        className="absolute bottom-5 right-5 flex h-14 w-14 items-center justify-center rounded-full bg-white text-ink shadow-lift transition duration-300 hover:scale-105 [@media(hover:hover)]:translate-y-2 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:translate-y-0 [@media(hover:hover)]:group-hover:opacity-100"
+        className="absolute bottom-5 right-5 flex h-14 w-14 items-center justify-center rounded-full bg-pulse text-white shadow-glow transition duration-300 hover:scale-105 [@media(hover:hover)]:translate-y-2 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:translate-y-0 [@media(hover:hover)]:group-hover:opacity-100"
       >
         <Icon name={active && isPlaying ? 'pause' : 'play'} size={24} />
       </button>
@@ -100,7 +100,7 @@ function Results({ query }: { query: string }) {
             </div>
             {(tracks.refining || showQuick) && (
               <p className="mt-3 flex items-center gap-2 text-xs text-white/50" role="status">
-                <span className="h-3 w-3 animate-spin rounded-full border-2 border-white/20 border-t-gold" aria-hidden="true" />
+                <span className="h-3 w-3 animate-spin rounded-full border-2 border-white/20 border-t-pulse" aria-hidden="true" />
                 {showQuick ? 'Songs you have seen · searching every source…' : 'Checking more sources…'}
               </p>
             )}
@@ -153,7 +153,7 @@ function SearchInner() {
       </div>
       <h1 className="mb-4 text-[2rem] font-bold text-white md:hidden">Search</h1>
       <form role="search" onSubmit={(e) => e.preventDefault()} className="group relative mb-7 max-w-2xl">
-        <Icon name="search" size={20} className="pointer-events-none absolute left-5 top-1/2 -translate-y-1/2 text-ink/60" />
+        <Icon name="search" size={20} className="pointer-events-none absolute left-5 top-1/2 -translate-y-1/2 text-white/60" />
         <input
           type="search"
           value={text}
@@ -162,10 +162,10 @@ function SearchInner() {
           autoFocus
           placeholder="What do you want to listen to?"
           aria-label="Search songs, artists and playlists"
-          className="w-full rounded-2xl bg-white py-3.5 pl-14 pr-14 text-base font-medium text-ink shadow-lift transition placeholder:font-normal placeholder:text-ink/50 focus:outline-none focus:ring-4 focus:ring-gold/40"
+          className="w-full rounded-2xl bg-white/[0.07] py-3.5 pl-14 pr-14 text-base font-medium text-white ring-1 ring-white/10 transition placeholder:font-normal placeholder:text-white/45 focus:bg-white/[0.1] focus:outline-none focus:ring-2 focus:ring-pulse"
         />
         {text && (
-          <button type="button" onClick={() => setText('')} className="icon-btn absolute right-2 top-1/2 -translate-y-1/2 text-ink/60 hover:bg-ink/10 hover:text-ink" aria-label="Clear search">
+          <button type="button" onClick={() => setText('')} className="icon-btn absolute right-2 top-1/2 -translate-y-1/2 text-white/60 hover:bg-white/10 hover:text-white" aria-label="Clear search">
             <Icon name="close" size={18} />
           </button>
         )}
@@ -177,7 +177,7 @@ function SearchInner() {
         <>
         <Section title="Popular searches">
           <div className="stagger flex flex-wrap gap-2">
-            {['Arijit Singh', 'Hindi songs', 'Bollywood', 'Punjabi', 'Bhajan', 'Lofi Hindi', 'Ghazal', 'Haryanvi', 'Old Hindi songs', 'Romantic Hindi', 'Sad songs', 'Qawwali'].map((s) => (
+            {['Arijit Singh', 'Hindi songs', 'Bollywood', 'Haryanvi songs', 'Bhajan', 'Pahadi songs', 'Ghazal', 'Garhwali', 'Old Hindi songs', 'Romantic Hindi', 'Sad songs', 'Qawwali'].map((s) => (
               <button key={s} type="button" className="chip" onClick={() => setText(s)}>
                 {s}
               </button>

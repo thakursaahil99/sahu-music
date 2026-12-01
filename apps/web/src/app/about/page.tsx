@@ -14,7 +14,7 @@ export default function AboutPage() {
         <LogoMark size={72} />
         <div>
           <h1 className="text-3xl font-extrabold text-white">About SAHU MUSIC</h1>
-          <p className="!text-gold">Har Gaana, Ek Jagah.</p>
+          <p className="!text-pulse">Har Gaana, Ek Jagah.</p>
         </div>
       </div>
 

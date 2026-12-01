@@ -14,7 +14,7 @@ export default function PlayerPage() {
   if (!current) {
     return (
       <EmptyState title="Nothing is playing" text="Pick a song to start listening.">
-        <Link href="/" className="btn-gold">Browse music</Link>
+        <Link href="/" className="btn-pulse">Browse music</Link>
       </EmptyState>
     );
   }
@@ -28,7 +28,7 @@ export default function PlayerPage() {
           <h2 className="mt-4 truncate text-xl font-bold text-white">{current.title}</h2>
           <p className="truncate text-sm text-muted">{current.artist}</p>
           <div className="mt-4 flex gap-3">
-            <button type="button" className="btn-gold" onClick={toggle}>
+            <button type="button" className="btn-pulse" onClick={toggle}>
               <Icon name={isPlaying ? 'pause' : 'play'} size={18} /> {isPlaying ? 'Pause' : 'Play'}
             </button>
             <button type="button" className="btn-outline" onClick={() => setFullOpen(true)}>

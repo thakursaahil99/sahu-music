@@ -60,7 +60,7 @@ export function ExploreView({ built }: { built?: { at: number; chart: Track[]; p
         </div>
         <div className="mb-4 flex flex-wrap items-center gap-3">
           <Segmented label="Chart period" items={TIMES} value={time} onChange={setTime} />
-          <button type="button" className="btn-gold ml-auto !py-2" disabled={chart.items.length === 0} onClick={() => playQueue(chart.items, 0)}>
+          <button type="button" className="btn-pulse ml-auto !py-2" disabled={chart.items.length === 0} onClick={() => playQueue(chart.items, 0)}>
             <Icon name="play" size={16} /> Play all
           </button>
         </div>

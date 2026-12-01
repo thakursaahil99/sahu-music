@@ -91,11 +91,11 @@ export function PwaManager() {
   return (
     // Phones: just below the top bar (and the status bar), so it covers neither. Larger screens: top centre.
     <div className="fixed inset-x-0 top-[calc(env(safe-area-inset-top)+4.5rem)] z-[80] flex justify-center px-3 md:top-[calc(env(safe-area-inset-top)+1rem)]" role="alert">
-      <div className="flex w-full max-w-md items-center gap-3 rounded-2xl bg-coal/95 py-2.5 pl-4 pr-2 text-sm text-white shadow-lg ring-1 ring-gold/50 backdrop-blur animate-slide-up">
+      <div className="flex w-full max-w-md items-center gap-3 rounded-2xl bg-coal/95 py-2.5 pl-4 pr-2 text-sm text-white shadow-lg ring-1 ring-pulse/50 backdrop-blur animate-slide-up">
         <span className="min-w-0 flex-1 leading-snug">New version of SAHU MUSIC available</span>
         <button
           type="button"
-          className="shrink-0 rounded-full bg-gold px-3.5 py-1.5 text-xs font-bold text-ink hover:bg-gold-soft"
+          className="shrink-0 rounded-full bg-pulse px-3.5 py-1.5 text-xs font-bold text-white hover:bg-pulse-soft"
           onClick={() => {
             updateRequested = true;
             waiting.postMessage({ type: 'SKIP_WAITING' });

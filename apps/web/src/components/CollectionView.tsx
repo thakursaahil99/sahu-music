@@ -31,7 +31,7 @@ function UserPlaylistView({ id }: { id: string }) {
       <header className="mb-8 flex flex-col items-center gap-6 text-center md:flex-row md:items-end md:text-left">
         <Artwork src={pl.tracks[0]?.artworkLarge || pl.tracks[0]?.artwork} alt={pl.title} size="lg" rounded="rounded-2xl" className="h-44 w-44 shrink-0 shadow-glow md:h-52 md:w-52" />
         <div className="min-w-0 flex-1">
-          <p className="text-xs font-bold uppercase tracking-[0.3em] text-gold">Your playlist</p>
+          <p className="text-xs font-bold uppercase tracking-[0.3em] text-pulse">Your playlist</p>
           {editing ? (
             <form
               className="mt-2 flex gap-2"
@@ -42,7 +42,7 @@ function UserPlaylistView({ id }: { id: string }) {
               }}
             >
               <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={80} autoFocus aria-label="Playlist name" className="input" />
-              <button type="submit" className="btn-gold">Save</button>
+              <button type="submit" className="btn-pulse">Save</button>
               <button type="button" className="btn-outline" onClick={() => setEditing(false)}>Cancel</button>
             </form>
           ) : (
@@ -50,7 +50,7 @@ function UserPlaylistView({ id }: { id: string }) {
           )}
           <p className="mt-2 text-sm text-muted">{pl.tracks.length} {pl.tracks.length === 1 ? 'song' : 'songs'} · Private</p>
           <div className="mt-4 flex flex-wrap justify-center gap-3 md:justify-start">
-            <button type="button" className="btn-gold" disabled={pl.tracks.length === 0} onClick={() => playQueue(pl.tracks, 0)}>
+            <button type="button" className="btn-pulse" disabled={pl.tracks.length === 0} onClick={() => playQueue(pl.tracks, 0)}>
               <Icon name="play" size={18} /> Play
             </button>
             <button type="button" className="btn-outline" onClick={() => { setTitle(pl.title); setEditing(true); }}>
@@ -73,7 +73,7 @@ function UserPlaylistView({ id }: { id: string }) {
       </header>
       {pl.tracks.length === 0 ? (
         <EmptyState title="This playlist is empty" text="Use the ⋮ menu on any song and choose “Add to playlist”.">
-          <Link href="/search" className="btn-gold">Find songs</Link>
+          <Link href="/search" className="btn-pulse">Find songs</Link>
         </EmptyState>
       ) : (
         <TrackList tracks={pl.tracks} onRemove={(t) => removeFromPlaylist(pl.id, t)} />
@@ -98,11 +98,11 @@ function ProviderCollectionView({ provider, id }: { provider: string; id: string
       <header className="mb-8 flex flex-col items-center gap-6 text-center md:flex-row md:items-end md:text-left">
         <Artwork src={c.artwork} alt={c.title} size="lg" rounded="rounded-2xl" className="h-44 w-44 shrink-0 shadow-glow md:h-52 md:w-52" />
         <div className="min-w-0">
-          <p className="text-xs font-bold uppercase tracking-[0.3em] text-gold">{c.kind}</p>
+          <p className="text-xs font-bold uppercase tracking-[0.3em] text-pulse">{c.kind}</p>
           <h1 className="mt-1 break-words text-3xl font-extrabold text-white md:text-5xl">{c.title}</h1>
           <p className="mt-2 text-sm text-muted">
             {c.ownerId ? (
-              <Link href={`/artist?p=${c.provider}&id=${c.ownerId}`} className="text-white hover:text-gold">{c.ownerName}</Link>
+              <Link href={`/artist?p=${c.provider}&id=${c.ownerId}`} className="text-white hover:text-pulse">{c.ownerName}</Link>
             ) : (
               c.ownerName
             )}{' '}
@@ -110,7 +110,7 @@ function ProviderCollectionView({ provider, id }: { provider: string; id: string
           </p>
           {c.description && <p className="mt-2 max-w-2xl text-sm text-white/60">{c.description.slice(0, 280)}</p>}
           <div className="mt-4 flex flex-wrap justify-center gap-3 md:justify-start">
-            <button type="button" className="btn-gold" disabled={tracks.length === 0} onClick={() => playQueue(tracks, 0)}>
+            <button type="button" className="btn-pulse" disabled={tracks.length === 0} onClick={() => playQueue(tracks, 0)}>
               <Icon name="play" size={18} /> Play
             </button>
             <button type="button" className="btn-outline" disabled={tracks.length < 2} onClick={() => playQueue(tracks, Math.floor(Math.random() * tracks.length))}>

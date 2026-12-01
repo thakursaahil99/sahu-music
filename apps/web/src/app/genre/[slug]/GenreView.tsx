@@ -68,7 +68,7 @@ export function GenreView({ slug, initial }: { slug: string; initial?: { at: num
               {how}
             </p>
             <div className="mt-6 flex flex-wrap items-center gap-3">
-              <button type="button" className="btn-gold !px-6 !py-3" disabled={list.items.length === 0} onClick={() => playQueue(list.items, 0)}>
+              <button type="button" className="btn-pulse !px-6 !py-3" disabled={list.items.length === 0} onClick={() => playQueue(list.items, 0)}>
                 <Icon name="play" size={18} /> Play all
               </button>
               <button
@@ -87,7 +87,7 @@ export function GenreView({ slug, initial }: { slug: string; initial?: { at: num
       {cat.needs === 'youtube' && !youtubeEnabled ? (
         <ConfigNotice title="This category needs the YouTube player">
           <p>
-            Site owner: create a free YouTube Data API key and set <code className="text-gold">NEXT_PUBLIC_YOUTUBE_API_KEY</code>, then rebuild. See
+            Site owner: create a free YouTube Data API key and set <code className="text-pulse">NEXT_PUBLIC_YOUTUBE_API_KEY</code>, then rebuild. See
             docs/MUSIC-SOURCES.md.
           </p>
         </ConfigNotice>
@@ -104,7 +104,7 @@ export function GenreView({ slug, initial }: { slug: string; initial?: { at: num
         <>
           {hasPreviews && (
             <p className="mb-3 rounded-xl bg-white/[0.04] px-3 py-2 text-xs text-muted ring-1 ring-white/[0.07]">
-              Songs marked <span className="font-bold text-gold">PREVIEW</span> are 30-second clips from Apple Music. Film songs are owned by their music labels, so
+              Songs marked <span className="font-bold text-pulse">PREVIEW</span> are 30-second clips from Apple Music. Film songs are owned by their music labels, so
               the full song opens on Apple Music or YouTube from the track&apos;s ⋯ menu.
             </p>
           )}

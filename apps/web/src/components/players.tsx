@@ -7,6 +7,7 @@ import { formatDuration } from '@sahu/shared';
 import { usePlayer, useProgress } from '@/lib/player';
 import { Artwork } from './Artwork';
 import { Icon } from './icons';
+import { BeatFrame, EcgLine, PulseHeart } from './Heartbeat';
 import { FavoriteButton, TrackMenu, TrackRow, youtubeAppUrl, youtubeSearchUrl } from './tracks';
 
 /** A song-shaped row of bar heights (%), the same every time for the same track. */
@@ -102,10 +103,10 @@ function PlayButton({ size = 'md' }: { size?: 'sm' | 'md' | 'lg' }) {
       type="button"
       onClick={toggle}
       aria-label={isPlaying ? 'Pause' : 'Play'}
-      className={`relative flex shrink-0 items-center justify-center rounded-full bg-white text-ink shadow-glow transition duration-200 hover:scale-105 active:scale-95 ${box} ${isPlaying && size === 'lg' ? 'animate-pulse-ring' : ''}`}
+      className={`btn-pulse relative flex shrink-0 items-center justify-center !rounded-full !p-0 text-white transition duration-200 hover:scale-105 active:scale-95 ${box} ${isPlaying && size === 'lg' ? 'animate-pulse-ring' : ''}`}
     >
       {isLoading ? (
-        <span className={`animate-spin rounded-full border-2 border-ink/25 border-t-ink ${size === 'lg' ? 'h-8 w-8' : 'h-5 w-5'}`} aria-label="Loading" />
+        <span className={`animate-spin rounded-full border-2 border-white/30 border-t-white ${size === 'lg' ? 'h-8 w-8' : 'h-5 w-5'}`} aria-label="Loading" />
       ) : (
         <Icon name={isPlaying ? 'pause' : 'play'} size={icon} />
       )}
@@ -172,16 +173,17 @@ export function MiniPlayer() {
 
   return (
     <div className="relative z-30 mx-3 animate-slide-up md:mx-0" role="region" aria-label="Player">
-      <div className="glass-dyn relative overflow-hidden rounded-2xl shadow-dock ring-1 ring-white/10 md:rounded-3xl">
+      <div className="glass-dyn relative overflow-hidden rounded-2xl shadow-dock ring-1 ring-white/10 md:rounded-none md:shadow-none md:ring-0 md:border-t md:border-white/[0.08]">
         <NowPlayingLine />
 
         {/* phones */}
         <div className="flex items-center gap-3 py-2 pl-2 pr-1.5 md:hidden">
           <button type="button" onClick={() => setFullOpen(true)} className="flex min-w-0 flex-1 items-center gap-3 text-left" aria-label="Open full player">
-            <Artwork mirrors={current.artworkMirrors} src={current.artwork} alt="" size="sm" rounded="rounded-xl" className={`h-11 w-11 shrink-0 ${isPlaying ? 'shadow-glow' : ''}`} />
+            <Artwork mirrors={current.artworkMirrors} src={current.artwork} alt="" size="sm" rounded="rounded-xl" className={`h-11 w-11 shrink-0 ${isPlaying ? 'shadow-glow animate-beat' : ''}`} />
             <span className="min-w-0">
               <span className="block truncate text-sm font-bold text-white">{current.title}</span>
               <SubLine track={current} error={error} />
+              <EcgLine playing={isPlaying} height={16} className="mt-0.5 w-28" />
             </span>
           </button>
           <FavoriteButton track={current} size={20} />
@@ -195,7 +197,7 @@ export function MiniPlayer() {
         <div className="hidden items-center gap-4 px-4 py-3 md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)_auto] lg:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)_minmax(0,1fr)] lg:gap-6 lg:px-5">
           <div className="flex min-w-0 items-center gap-3">
             <button type="button" onClick={() => setFullOpen(true)} className="group relative shrink-0" aria-label="Open full player">
-              <Artwork mirrors={current.artworkMirrors} src={current.artwork} alt="" size="sm" rounded="rounded-2xl" className={`h-14 w-14 ring-1 ring-white/10 transition ${isPlaying ? 'shadow-glow' : ''}`} />
+              <Artwork mirrors={current.artworkMirrors} src={current.artwork} alt="" size="sm" rounded="rounded-2xl" className={`h-14 w-14 ring-1 ring-white/10 transition ${isPlaying ? 'shadow-glow animate-beat' : ''}`} />
               <span className="absolute inset-0 flex items-center justify-center rounded-2xl bg-black/50 text-white opacity-0 transition group-hover:opacity-100">
                 <Icon name="chevronDown" size={20} className="rotate-180" />
               </span>
@@ -205,6 +207,7 @@ export function MiniPlayer() {
                 {current.title}
               </button>
               <SubLine track={current} error={error} />
+              <EcgLine playing={isPlaying} height={18} className="mt-0.5 w-32" />
             </div>
             <span className="hidden shrink-0 lg:block">
               <FavoriteButton track={current} />
@@ -271,6 +274,64 @@ export function QueuePanel() {
   );
 }
 
+/** One song in a "More like this" list. */
+function RelatedRow({ track }: { track: Track }) {
+  const { playRelated } = usePlayer();
+  return (
+    <button type="button" onClick={() => playRelated(track)} aria-label={`Play ${track.title}`} className="group flex w-full min-w-0 items-center gap-3 rounded-xl p-1.5 pr-3 text-left transition hover:bg-white/[0.07]">
+      <Artwork mirrors={track.artworkMirrors} src={track.artwork} alt="" size="sm" rounded="rounded-lg" className="h-11 w-11 shrink-0" />
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-sm font-semibold text-white">{track.title}</span>
+        <span className="block truncate text-xs text-white/55">{track.artist}</span>
+      </span>
+      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/10 text-white transition group-hover:bg-pulse">
+        <Icon name="play" size={14} />
+      </span>
+    </button>
+  );
+}
+
+/** Under the controls: songs like the one playing, split into a YouTube list and a normal list. */
+function RelatedLists() {
+  const { related, relatedLoading } = usePlayer();
+  const yt = related.filter((t) => t.video);
+  const more = related.filter((t) => !t.video);
+  if (!relatedLoading && related.length === 0) return null;
+  const block = (title: string, items: Track[]) =>
+    items.length > 0 && (
+      <section className="mt-6" aria-label={title}>
+        <h3 className="mb-1.5 flex items-center gap-2 px-1 text-sm font-bold text-white">
+          <span className="ecg-mark" aria-hidden="true" />
+          {title}
+        </h3>
+        {items.slice(0, 10).map((t) => (
+          <RelatedRow key={trackKey(t)} track={t} />
+        ))}
+      </section>
+    );
+  if (relatedLoading && related.length === 0) {
+    return (
+      <div className="mt-6 w-full max-w-xl" aria-busy="true" aria-label="Loading similar songs">
+        {[0, 1, 2].map((i) => (
+          <div key={i} className="flex items-center gap-3 p-1.5">
+            <div className="skeleton h-11 w-11 rounded-lg" />
+            <div className="flex-1">
+              <div className="skeleton h-3 w-1/2 rounded" />
+              <div className="skeleton mt-2 h-3 w-1/3 rounded" />
+            </div>
+          </div>
+        ))}
+      </div>
+    );
+  }
+  return (
+    <div className="w-full max-w-xl">
+      {block('From YouTube', yt)}
+      {block('More songs', more)}
+    </div>
+  );
+}
+
 /** Marks the history entry the full player adds while it is open. */
 const PLAYER_ENTRY = 'sahuFullPlayer';
 
@@ -326,7 +387,9 @@ export function FullPlayer() {
           <span>Back</span>
         </button>
         <div className="min-w-0 text-center">
-          <p className="text-[10px] font-bold uppercase tracking-[0.3em] text-white/50">Now playing</p>
+          <p className="flex items-center justify-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.3em] text-white/60">
+            <PulseHeart size={12} playing={isPlaying} /> {isPlaying ? 'Now pulsing' : 'Paused'}
+          </p>
           <p className="text-xs font-semibold text-white/80">{current.live ? 'Live radio' : current.video ? 'YouTube' : providerName(current.provider)}</p>
         </div>
         <div className="flex items-center gap-1">
@@ -348,9 +411,9 @@ export function FullPlayer() {
             // YouTube's player is drawn over this slot by <VideoStage/> (it must stay visible while it plays)
             <div ref={setVideoSlot} className="aspect-video min-h-[200px] w-full max-w-[min(40rem,52dvh*16/9)]" aria-label="Video" />
           ) : (
-            <div className={`relative w-full max-w-[min(24rem,44dvh)] transition-transform duration-700 md:max-w-[min(27rem,48dvh)] ${isPlaying ? 'animate-breathe' : 'scale-[0.95]'}`}>
+            <BeatFrame playing={isPlaying} className="w-full max-w-[min(24rem,42dvh)] md:max-w-[min(27rem,46dvh)]">
               <Artwork mirrors={current.artworkMirrors} src={current.artworkLarge || current.artwork} alt={`${current.title} artwork`} size="lg" rounded="rounded-[28px]" className={`ring-1 ring-white/10 transition-shadow duration-700 ${isPlaying ? 'shadow-glow-lg' : 'shadow-lift'}`} />
-            </div>
+            </BeatFrame>
           )}
 
           <div className="mt-7 flex w-full max-w-xl items-center gap-3">
@@ -366,7 +429,12 @@ export function FullPlayer() {
             </div>
             <FavoriteButton track={current} size={26} />
           </div>
-          <div className="mt-5 w-full max-w-xl">
+          {!current.video && (
+            <div className="mt-4 w-full max-w-xl">
+              <EcgLine playing={isPlaying} height={44} />
+            </div>
+          )}
+          <div className="mt-3 w-full max-w-xl">
             <WaveSeek bars={52} height="h-12" />
           </div>
           <div className="mt-4 w-full max-w-xl">
@@ -382,11 +450,11 @@ export function FullPlayer() {
               30-second preview from Apple Music. Full song:{' '}
               {current.permalink && (
                 <>
-                  <a href={current.permalink} target="_blank" rel="noopener noreferrer" className="text-gold hover:text-gold-soft">Apple Music</a>
+                  <a href={current.permalink} target="_blank" rel="noopener noreferrer" className="text-pulse hover:text-pulse-soft">Apple Music</a>
                   {' · '}
                 </>
               )}
-              <a href={youtubeSearchUrl(current)} target="_blank" rel="noopener noreferrer" className="text-gold hover:text-gold-soft">YouTube</a>
+              <a href={youtubeSearchUrl(current)} target="_blank" rel="noopener noreferrer" className="text-pulse hover:text-pulse-soft">YouTube</a>
             </p>
           ) : current.video ? (
             <div className="mt-5 flex flex-col items-center gap-2.5">
@@ -407,6 +475,7 @@ export function FullPlayer() {
               <Icon name="check" size={12} className="text-dyn" /> Full song from <span className="text-white/85">{providerName(current.provider)}</span>
             </p>
           )}
+          <RelatedLists />
           </div>
         </div>
 

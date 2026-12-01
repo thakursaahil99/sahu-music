@@ -9,13 +9,13 @@ const config: Config = {
         xs: '420px',
       },
       colors: {
-        ink: '#07060B',
-        coal: { DEFAULT: '#12111A', light: '#1B1A26', line: '#2B2938' },
-        // brand saffron-gold (name kept so every screen picks up the new shade)
-        gold: { DEFAULT: '#F6B73C', soft: '#FFD580', deep: '#D68A1C' },
-        rose: { DEFAULT: '#FF4F8B', soft: '#FF8DB2' },
-        muted: '#A7A3B8',
-        /** The colour of the song that is playing (falls back to gold). See globals.css. */
+        ink: '#0A0609',
+        coal: { DEFAULT: '#150D12', light: '#1F131A', line: '#35202B' },
+        // brand "pulse": the red of a heartbeat
+        pulse: { DEFAULT: '#FF3B5C', soft: '#FF8FA3', deep: '#D91E48' },
+        rose: { DEFAULT: '#FF5FA8', soft: '#FF9CCB' },
+        muted: '#AE9FA7',
+        /** The colour of the song that is playing (falls back to the brand pulse). See globals.css. */
         dyn: 'rgb(var(--dyn-r) var(--dyn-g) var(--dyn-b) / <alpha-value>)',
       },
       fontFamily: {
@@ -38,6 +38,9 @@ const config: Config = {
         'pop-in': { '0%': { opacity: '0', transform: 'scale(0.94)' }, '100%': { opacity: '1', transform: 'scale(1)' } },
         eq: { '0%,100%': { transform: 'scaleY(0.3)' }, '50%': { transform: 'scaleY(1)' } },
         shimmer: { from: { backgroundPosition: '200% 0' }, to: { backgroundPosition: '-200% 0' } },
+        // lub-dub: two quick beats, then a rest, like a real heart
+        beat: { '0%,100%': { transform: 'scale(1)' }, '14%': { transform: 'scale(1.09)' }, '28%': { transform: 'scale(1)' }, '42%': { transform: 'scale(1.06)' }, '70%': { transform: 'scale(1)' } },
+        ripple: { '0%': { opacity: '0.55', transform: 'scale(1)' }, '100%': { opacity: '0', transform: 'scale(1.35)' } },
         'pulse-ring': { '0%': { boxShadow: '0 0 0 0 rgb(var(--dyn-r) var(--dyn-g) var(--dyn-b) / 0.5)' }, '100%': { boxShadow: '0 0 0 16px rgb(var(--dyn-r) var(--dyn-g) var(--dyn-b) / 0)' } },
         breathe: { '0%,100%': { transform: 'scale(1)' }, '50%': { transform: 'scale(1.02)' } },
         spin: { to: { transform: 'rotate(360deg)' } },
@@ -50,6 +53,8 @@ const config: Config = {
         'pop-in': 'pop-in 0.22s cubic-bezier(0.2,0.8,0.2,1) both',
         eq: 'eq 0.9s ease-in-out infinite',
         shimmer: 'shimmer 1.6s linear infinite',
+        beat: 'beat 1.1s ease-in-out infinite',
+        ripple: 'ripple 2.2s cubic-bezier(0.2,0.6,0.3,1) infinite',
         'pulse-ring': 'pulse-ring 1.8s cubic-bezier(0.2,0.8,0.2,1) infinite',
         breathe: 'breathe 5s ease-in-out infinite',
         'spin-slow': 'spin 14s linear infinite',

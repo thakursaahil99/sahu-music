@@ -9,6 +9,7 @@ import { music } from '@/lib/music';
 import { usePlayer } from '@/lib/player';
 import { useToast } from '@/lib/toast';
 import { Artwork } from './Artwork';
+import { PulseHeart } from './Heartbeat';
 import { Icon } from './icons';
 
 /** Plain link to a YouTube search for the song (no scraping, no embedding – the user leaves to YouTube). */
@@ -68,20 +69,15 @@ export function UnavailableBadge({ className = '' }: { className?: string }) {
 /** Marks a 30-second preview clip so nobody mistakes it for the full song. */
 export function PreviewBadge({ className = '' }: { className?: string }) {
   return (
-    <span className={`shrink-0 rounded bg-gold/15 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-gold ${className}`} title="30-second preview clip from Apple Music">
+    <span className={`shrink-0 rounded bg-pulse/15 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-pulse ${className}`} title="30-second preview clip from Apple Music">
       Preview
     </span>
   );
 }
 
+/** "This song is playing": a beating heart (the app's heartbeat). */
 function Equalizer({ dark = false }: { dark?: boolean }) {
-  return (
-    <span className="flex h-4 items-end gap-0.5" aria-label="Now playing">
-      {[0, 0.2, 0.4].map((d) => (
-        <span key={d} className={`w-1 origin-bottom animate-eq rounded-sm ${dark ? 'bg-ink' : 'bg-dyn'}`} style={{ height: '100%', animationDelay: `${d}s` }} />
-      ))}
-    </span>
-  );
+  return dark ? <Icon name="heartFill" size={16} className="animate-beat text-white" aria-label="Now playing" role="img" /> : <PulseHeart size={16} />;
 }
 
 /**
@@ -140,7 +136,7 @@ export function TrackCard({ track, list, index }: { track: Track; list: Track[];
   return (
     <div {...intent} className={`card-lift group w-[9.25rem] shrink-0 snap-start xs:w-40 md:w-44 lg:w-48 ${unavailable ? 'opacity-50' : ''}`}>
       <div className="relative">
-        <Artwork mirrors={track.artworkMirrors} src={track.artwork} alt={`${track.title} artwork`} rounded="rounded-2xl" className={`art-zoom shadow-lift ${active ? 'ring-2 ring-dyn' : 'ring-1 ring-white/[0.06]'}`} />
+        <Artwork mirrors={track.artworkMirrors} src={track.artwork} alt={`${track.title} artwork`} rounded="rounded-2xl" className={`art-zoom shadow-lift ${active ? (isPlaying ? 'ring-2 ring-dyn animate-beat' : 'ring-2 ring-dyn') : 'ring-1 ring-white/[0.06]'}`} />
         <button
           type="button"
           onClick={() => (active ? toggle() : playQueue(list, index))}
@@ -148,7 +144,7 @@ export function TrackCard({ track, list, index }: { track: Track; list: Track[];
           className="absolute inset-0 rounded-2xl"
         >
           <span
-            className={`absolute bottom-2 right-2 flex h-10 w-10 items-center justify-center rounded-full bg-white text-ink shadow-lift transition duration-300 group-hover:scale-105 ${
+            className={`absolute bottom-2 right-2 flex h-10 w-10 items-center justify-center rounded-full bg-pulse text-white shadow-glow transition duration-300 group-hover:scale-105 ${
               active ? 'opacity-100' : '[@media(hover:hover)]:translate-y-1.5 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:translate-y-0 [@media(hover:hover)]:group-hover:opacity-100 group-focus-within:opacity-100'
             }`}
           >
@@ -196,7 +192,7 @@ export function QuickTile({ track, list, index }: { track: Track; list: Track[];
         <span className={`block truncate text-sm font-semibold ${active ? 'text-dyn' : 'text-white'}`}>{track.title}</span>
         <span className="block truncate text-xs text-white/55">{track.artist}</span>
       </span>
-      <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white text-ink transition duration-300 ${active ? 'opacity-100' : 'scale-90 opacity-0 group-hover:scale-100 group-hover:opacity-100 group-focus-visible:opacity-100'}`}>
+      <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-pulse text-white transition duration-300 ${active ? 'opacity-100' : 'scale-90 opacity-0 group-hover:scale-100 group-hover:opacity-100 group-focus-visible:opacity-100'}`}>
         {active && isPlaying ? <Equalizer dark /> : <Icon name="play" size={16} />}
       </span>
     </button>
@@ -392,7 +388,7 @@ export function TrackMenu({ track, onClose }: { track: Track; onClose: () => voi
               }}
             >
               <input value={newTitle} onChange={(e) => setNewTitle(e.target.value)} maxLength={80} placeholder="New playlist name" aria-label="New playlist name" className="input flex-1" />
-              <button type="submit" className="btn-gold" disabled={!newTitle.trim()}>
+              <button type="submit" className="btn-pulse" disabled={!newTitle.trim()}>
                 Create
               </button>
             </form>
@@ -404,7 +400,7 @@ export function TrackMenu({ track, onClose }: { track: Track; onClose: () => voi
                 <span className="text-xs text-muted">{p.tracks.length}</span>
               </button>
             ))}
-            <button type="button" className="mt-1 px-3 py-2 text-sm text-gold" onClick={() => setView('main')}>
+            <button type="button" className="mt-1 px-3 py-2 text-sm text-pulse" onClick={() => setView('main')}>
               ← Back
             </button>
           </div>
@@ -436,12 +432,12 @@ export function TrackMenu({ track, onClose }: { track: Track; onClose: () => voi
             </dl>
             <p className="text-xs text-muted">{track.rights.basis}</p>
             {track.permalink && (
-              <a href={track.permalink} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-gold hover:text-gold-soft">
+              <a href={track.permalink} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-pulse hover:text-pulse-soft">
                 View on provider <Icon name="external" size={14} />
               </a>
             )}
             <div>
-              <button type="button" className="py-2 text-sm text-gold" onClick={() => setView('main')}>
+              <button type="button" className="py-2 text-sm text-pulse" onClick={() => setView('main')}>
                 ← Back
               </button>
             </div>

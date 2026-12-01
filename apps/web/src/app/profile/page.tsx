@@ -39,7 +39,7 @@ export default function ProfilePage() {
         )}
         <EmptyState title="You are browsing as a guest" text="Your favourites, playlists and history are stored on this device.">
           <div className="flex justify-center gap-3">
-            <Link href="/login" className="btn-gold">Log in</Link>
+            <Link href="/login" className="btn-pulse">Log in</Link>
             <Link href="/signup" className="btn-outline">Sign up</Link>
           </div>
         </EmptyState>
@@ -61,7 +61,7 @@ export default function ProfilePage() {
     <div className="mx-auto max-w-xl">
       <h1 className="mb-6 text-3xl font-extrabold text-white">Profile</h1>
       <div className="card mb-6 flex items-center gap-4">
-        <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-gold/15 text-gold">
+        <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-pulse/15 text-pulse">
           <Icon name="user" size={30} />
         </span>
         <div className="min-w-0">
@@ -76,8 +76,8 @@ export default function ProfilePage() {
           ['Playlists', lib.playlists.length, '/library?tab=playlists'],
           ['History', lib.history.length, '/library?tab=history'],
         ].map(([label, n, href]) => (
-          <Link key={label as string} href={href as string} className="card !p-4 hover:ring-gold/50">
-            <p className="text-2xl font-extrabold text-gold">{n as number}</p>
+          <Link key={label as string} href={href as string} className="card !p-4 hover:ring-pulse/50">
+            <p className="text-2xl font-extrabold text-pulse">{n as number}</p>
             <p className="text-xs text-muted">{label as string}</p>
           </Link>
         ))}
@@ -86,7 +86,7 @@ export default function ProfilePage() {
       <form onSubmit={save} className="card mb-6 space-y-3">
         <label htmlFor="display-name" className="block text-sm font-medium text-white">Display name</label>
         <input id="display-name" className="input" value={name} onChange={(e) => setName(e.target.value)} maxLength={50} />
-        <button type="submit" className="btn-gold" disabled={busy || !name.trim()}>
+        <button type="submit" className="btn-pulse" disabled={busy || !name.trim()}>
           {busy ? 'Saving…' : 'Save'}
         </button>
       </form>

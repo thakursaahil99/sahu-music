@@ -58,7 +58,7 @@ function LibraryInner() {
               Favourites, playlists and history are saved on this device only.{' '}
               {configured ? (
                 <>
-                  <Link href="/login" className="font-semibold text-gold underline">Log in</Link> to keep them in your account across devices.
+                  <Link href="/login" className="font-semibold text-pulse underline">Log in</Link> to keep them in your account across devices.
                 </>
               ) : (
                 'Account sync is not available on this deployment yet.'
@@ -84,7 +84,7 @@ function LibraryInner() {
             }}
           >
             <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={80} placeholder="New playlist name" aria-label="New playlist name" className="input" />
-            <button type="submit" className="btn-gold shrink-0" disabled={!title.trim()}>
+            <button type="submit" className="btn-pulse shrink-0" disabled={!title.trim()}>
               <Icon name="plus" size={16} /> Create
             </button>
           </form>
@@ -107,7 +107,7 @@ function LibraryInner() {
           <EmptyState title="No favourites yet" text="Tap the heart on any song to save it here." />
         ) : (
           <>
-            <button type="button" className="btn-gold mb-4" onClick={() => playQueue(lib.favorites, 0)}>
+            <button type="button" className="btn-pulse mb-4" onClick={() => playQueue(lib.favorites, 0)}>
               <Icon name="play" size={18} /> Play all
             </button>
             <div className="panel p-2 md:p-3">
@@ -120,7 +120,7 @@ function LibraryInner() {
       ) : (
         <>
           <div className="mb-4 flex gap-3">
-            <button type="button" className="btn-gold" onClick={() => playQueue(historyTracks, 0)}>
+            <button type="button" className="btn-pulse" onClick={() => playQueue(historyTracks, 0)}>
               <Icon name="play" size={18} /> Play all
             </button>
             <button type="button" className="btn-outline" onClick={lib.clearHistory}>

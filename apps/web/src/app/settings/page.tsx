@@ -64,7 +64,7 @@ export default function SettingsPage() {
       <h1 className="mb-6 text-3xl font-extrabold text-white">Settings</h1>
 
       <section className="card mb-5">
-        <h2 className="mb-1 text-sm font-bold uppercase tracking-widest text-gold">Playback</h2>
+        <h2 className="mb-1 text-sm font-bold uppercase tracking-widest text-pulse">Playback</h2>
         <div className="divide-y divide-coal-line">
           <Toggle label="Autoplay next song" hint="Keep playing through the queue" checked={settings.autoplayNext} onChange={(v) => update({ autoplayNext: v })} />
           <Toggle label="Data saver" hint="Load smaller artwork" checked={settings.dataSaver} onChange={(v) => update({ dataSaver: v })} />
@@ -72,7 +72,7 @@ export default function SettingsPage() {
       </section>
 
       <section className="card mb-5">
-        <h2 className="mb-1 text-sm font-bold uppercase tracking-widest text-gold">Advertising</h2>
+        <h2 className="mb-1 text-sm font-bold uppercase tracking-widest text-pulse">Advertising</h2>
         <Toggle
           label="Show ads"
           hint={adsConfigured ? 'Display ads help keep SAHU MUSIC free. They never interrupt playback.' : 'No ad network is configured on this deployment, so no ads are shown.'}
@@ -82,11 +82,11 @@ export default function SettingsPage() {
       </section>
 
       <section className="card mb-5">
-        <h2 className="mb-3 text-sm font-bold uppercase tracking-widest text-gold">App</h2>
+        <h2 className="mb-3 text-sm font-bold uppercase tracking-widest text-pulse">App</h2>
         {isInstalled ? (
-          <p className="flex items-center gap-2 text-sm text-white"><Icon name="check" size={18} className="text-gold" /> SAHU MUSIC is installed on this device.</p>
+          <p className="flex items-center gap-2 text-sm text-white"><Icon name="check" size={18} className="text-pulse" /> SAHU MUSIC is installed on this device.</p>
         ) : canInstall ? (
-          <button type="button" className="btn-gold" onClick={() => void install()}>
+          <button type="button" className="btn-pulse" onClick={() => void install()}>
             <Icon name="download" size={16} /> Install SAHU MUSIC
           </button>
         ) : (
@@ -95,7 +95,7 @@ export default function SettingsPage() {
           </p>
         )}
         <div className="mt-4 flex flex-wrap gap-3">
-          <button type="button" className="btn-gold" onClick={() => void checkForUpdate()} disabled={checking}>
+          <button type="button" className="btn-pulse" onClick={() => void checkForUpdate()} disabled={checking}>
             <Icon name="download" size={16} /> {checking ? 'Checking…' : 'Check for updates'}
           </button>
           <button type="button" className="btn-outline" onClick={() => void clearCache()}>Clear cached data</button>
@@ -104,7 +104,7 @@ export default function SettingsPage() {
       </section>
 
       <section className="card mb-5">
-        <h2 className="mb-3 text-sm font-bold uppercase tracking-widest text-gold">Music sources</h2>
+        <h2 className="mb-3 text-sm font-bold uppercase tracking-widest text-pulse">Music sources</h2>
         <ul className="space-y-3">
           {providers.map((p) => (
             <li key={p.id} className="flex items-start justify-between gap-3 text-sm">
@@ -123,11 +123,11 @@ export default function SettingsPage() {
       </section>
 
       <section className="card mb-5">
-        <h2 className="mb-3 text-sm font-bold uppercase tracking-widest text-gold">Account</h2>
+        <h2 className="mb-3 text-sm font-bold uppercase tracking-widest text-pulse">Account</h2>
         {user ? (
-          <p className="text-sm text-white">Signed in as {user.email}. <Link href="/profile" className="text-gold">Manage profile</Link></p>
+          <p className="text-sm text-white">Signed in as {user.email}. <Link href="/profile" className="text-pulse">Manage profile</Link></p>
         ) : configured ? (
-          <p className="text-sm text-white">Guest mode. <Link href="/login" className="text-gold">Log in</Link> to sync your library.</p>
+          <p className="text-sm text-white">Guest mode. <Link href="/login" className="text-pulse">Log in</Link> to sync your library.</p>
         ) : (
           <ConfigNotice title="Accounts are not configured">
             <p>Guest mode is active. Accounts need the backend and its database (see README).</p>

@@ -129,7 +129,7 @@ export function QuickSearch() {
         else openSearchPage();
       }}
     >
-      <Icon name="search" size={18} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-muted transition group-focus-within:text-gold" />
+      <Icon name="search" size={18} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-muted transition group-focus-within:text-pulse" />
       <input
         ref={inputRef}
         type="search"
@@ -164,10 +164,10 @@ export function QuickSearch() {
         aria-controls={listId}
         aria-activedescendant={showList && active >= 0 ? `${listId}-${active}` : undefined}
         autoComplete="off"
-        className="w-full rounded-full bg-white/[0.06] py-2.5 pl-11 pr-11 text-sm text-white ring-1 ring-white/10 transition placeholder:text-muted focus:bg-white/[0.09] focus:outline-none focus:ring-gold/60 [&::-webkit-search-cancel-button]:hidden"
+        className="w-full rounded-full bg-white/[0.06] py-2.5 pl-11 pr-11 text-sm text-white ring-1 ring-white/10 transition placeholder:text-muted focus:bg-white/[0.09] focus:outline-none focus:ring-pulse/60 [&::-webkit-search-cancel-button]:hidden"
       />
       {text && (
-        <button type="submit" aria-label="Show all results" className="absolute right-1.5 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full bg-gold text-ink transition hover:brightness-110">
+        <button type="submit" aria-label="Show all results" className="absolute right-1.5 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full bg-pulse text-white transition hover:brightness-110">
           <Icon name="chevronRight" size={16} />
         </button>
       )}
@@ -213,11 +213,11 @@ export function QuickSearch() {
               onMouseEnter={() => setActive(songs.length)}
               onMouseDown={(e) => e.preventDefault()}
               onClick={openSearchPage}
-              className={`mt-1 flex cursor-pointer items-center justify-between gap-2 rounded-xl border-t border-white/[0.06] px-3 py-2.5 text-sm font-semibold text-gold ${active === songs.length ? 'bg-white/[0.08]' : ''}`}
+              className={`mt-1 flex cursor-pointer items-center justify-between gap-2 rounded-xl border-t border-white/[0.06] px-3 py-2.5 text-sm font-semibold text-pulse ${active === songs.length ? 'bg-white/[0.08]' : ''}`}
             >
               <span className="truncate">See all results for “{typed}”</span>
               {searching && songs.length > 0 ? (
-                <span className="h-3.5 w-3.5 shrink-0 animate-spin rounded-full border-2 border-white/20 border-t-gold" aria-label="Searching" />
+                <span className="h-3.5 w-3.5 shrink-0 animate-spin rounded-full border-2 border-white/20 border-t-pulse" aria-label="Searching" />
               ) : (
                 <Icon name="chevronRight" size={16} className="shrink-0" />
               )}
