@@ -9,7 +9,7 @@ final _otherScript = RegExp(r'[ঀ-ൿ඀-෿฀-๿؀-ۿЀ-ӿ぀-ヿ一-鿿가-
 const _otherLanguageWords = [
   'bhojpuri', 'punjabi', 'panjabi', 'bhangra', 'tamil', 'telugu', 'kannada', 'malayalam', 'marathi', 'bengali', 'bangla',
   'gujarati', 'garba', 'odia', 'oriya', 'assamese', 'nepali', 'maithili', 'magahi', 'rajasthani', 'marwadi', 'marwari',
-  'sindhi', 'kashmiri', 'kollywood', 'tollywood', 'sandalwood', 'mollywood', 'pollywood',
+  'sindhi', 'kashmiri', 'kollywood', 'tollywood', 'sandalwood', 'mollywood', 'pollywood', 'bihar', 'bihari', 'chhath', 'purvanchal',
 ];
 const _otherLanguageDevanagari = ['भोजपुरी', 'पंजाबी', 'मराठी', 'गुजराती', 'राजस्थानी', 'नेपाली', 'मैथिली', 'बंगाली', 'तमिल', 'तेलुगु', 'मगही'];
 const _otherLanguageArtists = [
@@ -27,7 +27,7 @@ const _notOriginal = [
   'whatsapp status', 'shorts', 'dj remix', 'dj mix', 'dholki', 'jhankar', 'female version', 'male version', 'sad version', 'reprise',
   'type beat', 'tutorial', 'lesson', 'chords', 'reaction', 'parody', 'spoof', 'teaser', 'glimpse', 'trailer', 'promo', 'making of',
   'behind the scenes', 'interview', 'dialogue', 'dialogues', 'ringtones', 'extended mix', 'club mix', 'radio edit', 'jukebox', 'nonstop',
-  'non stop',
+  'non stop', 'hits mix', 'mix by', 'mp3', 'mp3 320k', '320k', '128k', '70k', 'audio jukebox',
 ];
 
 String _words(String s) => ' ${s.toLowerCase().replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), ' ').trim()} ';

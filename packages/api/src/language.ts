@@ -27,7 +27,7 @@ const OTHER_SCRIPT = /[ঀ-ൿ඀-෿฀-๿؀-ۿЀ-ӿ぀-ヿ一-鿿가-힯]/;
 const OTHER_LANGUAGE_WORDS = [
   'bhojpuri', 'punjabi', 'panjabi', 'bhangra', 'tamil', 'telugu', 'kannada', 'malayalam', 'marathi', 'bengali', 'bangla',
   'gujarati', 'garba', 'odia', 'oriya', 'assamese', 'nepali', 'maithili', 'magahi', 'rajasthani', 'marwadi', 'marwari',
-  'sindhi', 'kashmiri', 'kollywood', 'tollywood', 'sandalwood', 'mollywood', 'pollywood',
+  'sindhi', 'kashmiri', 'kollywood', 'tollywood', 'sandalwood', 'mollywood', 'pollywood', 'bihar', 'bihari', 'chhath', 'purvanchal',
 ];
 
 /** Language names in Devanagari. */

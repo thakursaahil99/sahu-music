@@ -1,4 +1,5 @@
-import { createMusicService } from '@sahu/api';
+import { createMusicService, type YoutubeCache } from '@sahu/api';
+import { neon } from '@neondatabase/serverless';
 import type { Collection, Track } from '@sahu/models';
 import { CATEGORIES } from '@sahu/shared';
 import { env } from './config';
@@ -55,6 +56,7 @@ async function build(): Promise<Catalogue | null> {
     youtubeApiKey: env.youtubeApiKey || undefined,
     youtubeRegion: env.youtubeRegion,
     youtubeRows: true,
+    youtubeCache: youtubeCache(),
     patient: true,
   });
   const [hits, playlists, chart] = await Promise.all([
@@ -100,6 +102,25 @@ async function build(): Promise<Catalogue | null> {
     }
   }
   return { at: Date.now(), hits: hits.map(fast), playlists: (playlists ?? []).map(fast), chart: (chart ?? []).map(fast), rows: fastRows, art };
+}
+
+/** The build's YouTube searches kept in Neon between deploys (db/migrations/003). None without a database. */
+function youtubeCache(): YoutubeCache | undefined {
+  const url = process.env.DATABASE_URL?.trim();
+  if (!url) return undefined;
+  const sql = neon(url);
+  return {
+    async get(key) {
+      const rows = (await sql.query('select tracks, fetched_at from youtube_cache where key = $1', [key])) as { tracks: Track[]; fetched_at: string }[];
+      return rows[0] ? { tracks: rows[0].tracks, at: new Date(rows[0].fetched_at).getTime() } : null;
+    },
+    async set(key, tracks) {
+      await sql.query(
+        'insert into youtube_cache (key, tracks, fetched_at) values ($1, $2::jsonb, now()) on conflict (key) do update set tracks = excluded.tracks, fetched_at = now()',
+        [key.slice(0, 200), JSON.stringify(tracks)],
+      );
+    },
+  };
 }
 
 /** Milliseconds until `url` answers with an image, or null when it fails or takes longer than `ms`. */

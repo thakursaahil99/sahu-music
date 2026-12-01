@@ -11,7 +11,7 @@ const NOT_ORIGINAL = [
   '8d', '8d audio', '16d', 'flute', 'piano version', 'guitar version', 'violin', 'saxophone', 'whistle', 'humming', 'status video',
   'whatsapp status', 'shorts', 'dj remix', 'dj mix', 'dholki', 'jhankar', 'female version', 'male version', 'sad version', 'reprise',
   'type beat', 'tutorial', 'lesson', 'chords', 'reaction', 'parody', 'spoof', 'teaser', 'glimpse',
-  'trailer', 'promo', 'making of', 'behind the scenes', 'interview', 'dialogue', 'dialogues', 'ringtones', 'extended mix', 'club mix', 'radio edit', 'jukebox', 'nonstop', 'non stop',
+  'trailer', 'promo', 'making of', 'behind the scenes', 'interview', 'dialogue', 'dialogues', 'ringtones', 'extended mix', 'club mix', 'radio edit', 'jukebox', 'nonstop', 'non stop', 'hits mix', 'mix by', 'mp3', 'mp3 320k', '320k', '128k', '70k', 'audio jukebox',
 ];
 const PHRASE = new RegExp(` (${NOT_ORIGINAL.join('|')}) `);
 

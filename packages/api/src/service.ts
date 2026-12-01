@@ -81,9 +81,22 @@ export interface MusicServiceConfig {
    * site build, which shares the rows with every visitor; off in browsers.
    */
   youtubeRows?: boolean;
+  /**
+   * Keeps the build's YouTube searches between deploys (see db/migrations/003). Each search costs
+   * quota that visitors' searches share, so an answer younger than YOUTUBE_CACHE_MS is reused.
+   */
+  youtubeCache?: YoutubeCache;
   /** Extra providers (modular architecture – plug in more authorised sources here). */
   extraProviders?: MusicProvider[];
 }
+
+export interface YoutubeCache {
+  get(key: string): Promise<{ tracks: Track[]; at: number } | null>;
+  set(key: string, tracks: Track[]): Promise<void>;
+}
+
+/** How long a build reuses a cached YouTube search. */
+const YOUTUBE_CACHE_MS = 20 * 60 * 60_000;
 
 export interface ProviderStatus {
   id: ProviderId;
@@ -367,9 +380,23 @@ export class MusicService {
   private async youtubeSearch(queries: string[], relevanceLanguage = 'hi'): Promise<Track[]> {
     const yt = this.provider('youtube') as YoutubeProvider | null;
     if (!yt) return [];
-    const lists = await Promise.all(queries.map((q) => yt.searchTracks(q, { limit: 50 }, relevanceLanguage).catch(() => [] as Track[])));
+    const lists = await Promise.all(queries.map((q) => this.cachedYoutubeSearch(yt, q, relevanceLanguage)));
     const seen = new Set<string>();
     return this.playable(interleave(lists)).filter((t) => !seen.has(t.providerTrackId) && !!seen.add(t.providerTrackId));
+  }
+
+  /** One YouTube search, reusing the build cache; an old answer is better than none when YouTube refuses. */
+  private async cachedYoutubeSearch(yt: YoutubeProvider, query: string, lang: string): Promise<Track[]> {
+    const cache = this.cfg.youtubeCache;
+    const key = `${lang}:${query}`;
+    const hit = cache ? await cache.get(key).catch(() => null) : null;
+    if (hit && hit.tracks.length && Date.now() - hit.at < YOUTUBE_CACHE_MS) return hit.tracks;
+    const fresh = await yt.searchTracks(query, { limit: 50 }, lang).catch(() => [] as Track[]);
+    if (fresh.length) {
+      await cache?.set(key, fresh).catch(() => undefined);
+      return fresh;
+    }
+    return hit?.tracks ?? [];
   }
 
   async getTrack(provider: string, id: string): Promise<Track | null> {
