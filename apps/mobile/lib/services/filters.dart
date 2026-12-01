@@ -28,6 +28,9 @@ const _notOriginal = [
   'type beat', 'tutorial', 'lesson', 'chords', 'reaction', 'parody', 'spoof', 'teaser', 'glimpse', 'trailer', 'promo', 'making of',
   'behind the scenes', 'interview', 'dialogue', 'dialogues', 'ringtones', 'extended mix', 'club mix', 'radio edit', 'jukebox', 'nonstop',
   'non stop', 'hits mix', 'mix by', 'mp3', 'mp3 320k', '320k', '128k', '70k', 'audio jukebox',
+  'acoustic', 'acapella', 'a cappella', 'rendition', 'tribute', 'cover version', 'unplugged version', 'fan made', 'fanmade', 'ai cover', 'ai song',
+  'sitar', 'santoor', 'shehnai', 'harmonium', 'tabla', 'dhun', 'music only', 'only music', 'without lyrics', 'no vocals', 'theme music', 'bgm music',
+  'humming version', 'whistle version', 'cinematic version', 'orchestral', 'symphony', 'study music', 'sleep music', 'meditation music', 'relaxing music',
 ];
 
 String _words(String s) => ' ${s.toLowerCase().replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), ' ').trim()} ';

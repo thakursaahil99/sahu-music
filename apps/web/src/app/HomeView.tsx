@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { trackKey, type Collection, type Track } from '@sahu/models';
-import { getCategory, LANGUAGES } from '@sahu/shared';
+import { ERAS, getCategory, LANGUAGES } from '@sahu/shared';
 import { AdSlot } from '@/components/AdSlot';
 import { Artwork } from '@/components/Artwork';
 import { EcgLine, PulseHeart } from '@/components/Heartbeat';
@@ -22,7 +22,7 @@ import type { HomeSnapshot } from '@/lib/snapshot';
 const keepRow = (rows: unknown[]) => rows.length > 0 && !music.isDemoMode();
 
 /** Quick moods under the hero. */
-const MOODS = ['romantic', 'sad', 'party', 'old-hindi', '90s-classics', 'bhajan', 'ghazal-qawwali', 'bhakti-radio'];
+const MOODS = ['romantic', 'sad', 'party', 'old-hindi', 'bhajan', 'ghazal-qawwali', 'bhakti-radio'];
 
 function CategoryRow({ slug, initial, refreshDelayMs }: { slug: string; initial?: { at: number; data: Track[] } | null; refreshDelayMs?: number }) {
   const cat = getCategory(slug)!;
@@ -187,6 +187,23 @@ function MoodChips() {
   );
 }
 
+/** Hindi film songs by decade, 1930s to today. */
+function DecadeChips() {
+  return (
+    <section aria-label="Songs by decade" className="mb-8">
+      <h2 className="mb-3 text-sm font-bold uppercase tracking-[0.2em] text-white/60">Har daur ke gaane</h2>
+      <nav className="no-scrollbar swipe-fade -mx-4 flex gap-2 overflow-x-auto px-4 md:-mx-6 md:px-6 lg:-mx-8 lg:px-8">
+        {ERAS.map((c) => (
+          <Link key={c.slug} href={`/genre/${c.slug}`} className="chip whitespace-nowrap">
+            <span className="h-2.5 w-2.5 rounded-full" style={{ background: c.tint[0], boxShadow: `0 0 10px ${c.tint[0]}` }} aria-hidden="true" />
+            {c.name}
+          </Link>
+        ))}
+      </nav>
+    </section>
+  );
+}
+
 export function HomeView({ snapshot }: { snapshot: HomeSnapshot | null }) {
   const { history } = useLibrary();
   const at = snapshot?.at ?? 0;
@@ -211,6 +228,7 @@ export function HomeView({ snapshot }: { snapshot: HomeSnapshot | null }) {
       <Hero hits={trending.data} loading={trending.loading} />
       <LanguagePicker />
       <MoodChips />
+      <DecadeChips />
 
       {recent.length > 0 && (
         <Section title="Jump back in" subtitle="Your recently played songs" href="/library?tab=history">

@@ -1,14 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { CATEGORIES, LANGUAGES, formatCount, formatDuration, getCategory, isSafeId, isValidEmail, sanitizeQuery, validatePassword, validateTitle } from '../src';
+import { CATEGORIES, ERAS, LANGUAGES, formatCount, formatDuration, getCategory, isSafeId, isValidEmail, sanitizeQuery, validatePassword, validateTitle } from '../src';
 
 describe('categories', () => {
   it('has the four languages first, and no other languages', () => {
     expect(LANGUAGES.map((c) => c.name)).toEqual(['Hindi', 'Haryanvi', 'Pahadi', 'English']);
     expect(CATEGORIES.some((c) => /punjabi|bhojpuri|lofi/i.test(c.slug + c.name))).toBe(false);
     const names = CATEGORIES.map((c) => c.name);
-    for (const n of ['Romantic', 'Sad', 'Party', 'Purane Gaane', '90s Hindi', 'Bhajan', 'Trending in India']) {
+    for (const n of ['Romantic', 'Sad', 'Party', 'Purane Gaane', '1990 – 2000', 'Bhajan', 'Trending in India']) {
       expect(names).toContain(n);
     }
+  });
+
+  it('has a category for every decade from the 1930s to today, oldest first', () => {
+    expect(ERAS.map((c) => c.name)).toEqual(['1930 – 1950', '1950 – 1960', '1960 – 1970', '1970 – 1980', '1980 – 1990', '1990 – 2000', '2000 – 2010', '2010 – 2020', '2020 – 2026']);
   });
 
   it('has unique slugs and a live-data strategy for each', () => {

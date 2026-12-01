@@ -104,3 +104,11 @@ describe('more like this', () => {
     expect(next.slice(0, 3).every((n) => ['Khatarnaak', 'Tu Cheez Lajawab', 'Haryanvi Hit'].includes(n))).toBe(true);
   });
 });
+
+describe('no fake versions, tunes or music-only uploads', () => {
+  it('leaves them out but keeps songs whose name has the Hindi word "tune"', () => {
+    for (const title of ['Kesariya Acoustic', 'Tum Hi Ho Sitar Dhun', 'Raghupati Raghav (Music Only)', 'Lag Ja Gale Tribute', 'Kesariya AI Cover', 'Om Shanti Om Sleep Music'])
+      expect(isOriginalSong(t(title)), title).toBe(false);
+    expect(isOriginalSong(t('Tune Maari Entriyaan'))).toBe(true);
+  });
+});

@@ -12,6 +12,9 @@ const NOT_ORIGINAL = [
   'whatsapp status', 'shorts', 'dj remix', 'dj mix', 'dholki', 'jhankar', 'female version', 'male version', 'sad version', 'reprise',
   'type beat', 'tutorial', 'lesson', 'chords', 'reaction', 'parody', 'spoof', 'teaser', 'glimpse',
   'trailer', 'promo', 'making of', 'behind the scenes', 'interview', 'dialogue', 'dialogues', 'ringtones', 'extended mix', 'club mix', 'radio edit', 'jukebox', 'nonstop', 'non stop', 'hits mix', 'mix by', 'mp3', 'mp3 320k', '320k', '128k', '70k', 'audio jukebox',
+  'acoustic', 'acapella', 'a cappella', 'rendition', 'tribute', 'cover version', 'unplugged version', 'fan made', 'fanmade', 'ai cover', 'ai song',
+  'sitar', 'santoor', 'shehnai', 'harmonium', 'tabla', 'dhun', 'music only', 'only music', 'without lyrics', 'no vocals', 'theme music', 'bgm music',
+  'humming version', 'whistle version', 'cinematic version', 'orchestral', 'symphony', 'study music', 'sleep music', 'meditation music', 'relaxing music',
 ];
 const PHRASE = new RegExp(` (${NOT_ORIGINAL.join('|')}) `);
 
