@@ -165,6 +165,7 @@ export class YoutubeProvider implements MusicProvider {
         official: isOfficialChannel(channel),
         tags: Array.isArray(sn.tags) ? sn.tags.slice(0, 12).join(',').slice(0, 160) : null,
         playCount: Number(v.statistics?.viewCount) || 0,
+        language: typeof sn.defaultAudioLanguage === 'string' ? sn.defaultAudioLanguage : null,
         year: typeof sn.publishedAt === 'string' ? Number(sn.publishedAt.slice(0, 4)) || undefined : undefined,
         permalink: `https://www.youtube.com/watch?v=${id}`,
         rights,

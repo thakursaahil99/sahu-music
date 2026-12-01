@@ -60,7 +60,9 @@ export function useAsync<T>(loader: () => Promise<T>, deps: unknown[], cache?: A
     if (seed) {
       setData(seed.data);
       setLoading(false);
-      if (age < (seed === built ? BUILT_FRESH_MS : CACHE_FRESH_MS) && tick === 0) return;
+      // built rows with YouTube songs stay until the next deploy: browsers do not spend YouTube quota on rows
+      const keepBuilt = seed === built && !!shown?.includes('"video":true');
+      if ((keepBuilt || age < (seed === built ? BUILT_FRESH_MS : CACHE_FRESH_MS)) && tick === 0) return;
     } else {
       setLoading(true);
     }
@@ -151,7 +153,9 @@ export function usePaged<T>(
       setItems(seed.items);
       setLoading(false);
       setHasMore(seed.items.length >= Math.ceil(pageSize / 2));
-      if (Date.now() - seed.at < BUILT_FRESH_MS) return;
+      // built rows with YouTube songs stay until the next deploy (browsers do not spend YouTube quota on rows)
+      const hasVideo = seed.items.some((x) => !!(x as { video?: boolean } | null)?.video);
+      if (hasVideo || Date.now() - seed.at < BUILT_FRESH_MS) return;
       // old: refresh the first page quietly, keeping the built one on screen meanwhile
       fetchRef.current(0, pageSize).then(
         (page) => {

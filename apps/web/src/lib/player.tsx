@@ -6,6 +6,7 @@ import { AudioEngine, YouTubeEngine, type Engine, type EngineEvents } from './en
 import { readLocal, writeLocal } from './hooks';
 import { useLibrary } from './library';
 import { music } from './music';
+import { relatedTo } from './related';
 import { useSettings } from './settings';
 import { useToast } from './toast';
 
@@ -42,6 +43,11 @@ interface PlayerValue {
   clearQueue(): void;
   /** Stop playback and close the player (and a YouTube video) completely. */
   stop(): void;
+  /** "More like this": songs like the one playing (same language, same singer first). Played after the queue ends. */
+  related: Track[];
+  relatedLoading: boolean;
+  /** Play a song from "More like this"; the rest of that list follows it. */
+  playRelated(t: Track): void;
   /**
    * Prepare a song the listener will probably play: `intent` (pointer resting on it, finger down)
    * buffers it; `likely` (top search result, the #1 hit) only opens it, which costs ~100 KB.
@@ -101,6 +107,10 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const [fullOpen, setFullOpen] = useState(false);
   const [videoSlot, setVideoSlot] = useState<HTMLElement | null>(null);
   const [progress, setProgress] = useState<Progress>({ position: 0, duration: 0 });
+  const [related, setRelated] = useState<Track[]>([]);
+  const [relatedLoading, setRelatedLoading] = useState(false);
+  const relatedRef = useRef<Track[]>([]);
+  relatedRef.current = related;
 
   // Latest values for event handlers that are registered once.
   const live = useRef({ queue, index, shuffle, repeat, autoplayNext: settings.autoplayNext, failures: 0 });
@@ -158,6 +168,12 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         ni = i + 1;
       }
       if (ni >= q.length) {
+        // the queue is over: keep going with songs like the last one ("More like this")
+        const more = relatedRef.current.filter((t) => !q.some((x) => trackKey(x) === trackKey(t)));
+        if (rp !== 'all' && more.length > 0) {
+          startAt([...q, ...more], q.length);
+          return;
+        }
         if (rp === 'all' || !auto) ni = 0;
         else {
           setIsPlaying(false);
@@ -424,6 +440,38 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     setFullOpen(false);
   }, []);
 
+  // "More like this" for the song playing (no YouTube quota: built rows + same-singer songs).
+  const currentKey = current ? trackKey(current) : null;
+  useEffect(() => {
+    if (!current || current.live) {
+      setRelated([]);
+      return;
+    }
+    let alive = true;
+    setRelatedLoading(true);
+    const t = setTimeout(() => {
+      relatedTo(current, live.current.queue).then(
+        (list) => alive && (setRelated(list), setRelatedLoading(false)),
+        () => alive && (setRelated([]), setRelatedLoading(false)),
+      );
+    }, 400);
+    return () => {
+      alive = false;
+      clearTimeout(t);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentKey]);
+
+  const playRelated = useCallback(
+    (t: Track) => {
+      const { queue: q, index: i } = live.current;
+      const rest = relatedRef.current.filter((x) => trackKey(x) !== trackKey(t));
+      const head = q.slice(0, Math.max(0, i + 1));
+      startAt([...head, t, ...rest], head.length);
+    },
+    [startAt],
+  );
+
   // Media Session → lock-screen / notification / hardware media-key controls.
   useEffect(() => {
     if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
@@ -477,10 +525,10 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const value = useMemo<PlayerValue>(
     () => ({
       queue, index, current, isPlaying, isLoading, shuffle, repeat, volume, error, fullOpen, setFullOpen, videoSlot, setVideoSlot,
-      playQueue, toggle, next, prev, seek, toggleShuffle, cycleRepeat, setVolume, addToQueue, playNext, jumpTo, removeFromQueue, clearQueue, stop, warm,
+      playQueue, toggle, next, prev, seek, toggleShuffle, cycleRepeat, setVolume, addToQueue, playNext, jumpTo, removeFromQueue, clearQueue, stop, warm, related, relatedLoading, playRelated,
     }),
     [queue, index, current, isPlaying, isLoading, shuffle, repeat, volume, error, fullOpen, videoSlot,
-      playQueue, toggle, next, prev, seek, toggleShuffle, cycleRepeat, setVolume, addToQueue, playNext, jumpTo, removeFromQueue, clearQueue, stop, warm],
+      playQueue, toggle, next, prev, seek, toggleShuffle, cycleRepeat, setVolume, addToQueue, playNext, jumpTo, removeFromQueue, clearQueue, stop, warm, related, relatedLoading, playRelated],
   );
 
   return (

@@ -72,6 +72,8 @@ export interface Track {
   /** Uploader's tags (comma separated), used to rank search results. */
   tags?: string | null;
   playCount?: number;
+  /** Spoken language of the song when the source says so (YouTube `defaultAudioLanguage`, e.g. "hi", "en"). */
+  language?: string | null;
   /** Link to the track on the provider's own site (attribution). */
   permalink?: string | null;
   rights: TrackRights;

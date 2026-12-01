@@ -1,5 +1,5 @@
 /** Category rows shown on the home page, in order (below the Hindi hits and the categories). */
-export const HOME_ROWS = ['bollywood', 'retro-radio', 'punjabi', 'old-hindi', 'devotional', 'bhakti-radio', 'romantic', 'lofi-hindi', 'independent-artists'];
+export const HOME_ROWS = ['hindi', 'haryanvi', 'pahadi', 'english', 'romantic', 'old-hindi', 'party', '90s-classics', 'sad', 'bhajan', 'retro-radio'];
 /** The live radio row right after the Hindi hits. */
 export const HOME_RADIO_ROW = 'bollywood-radio';
 /** Songs per home row. */

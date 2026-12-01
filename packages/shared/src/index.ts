@@ -23,11 +23,18 @@ export const BRAND = {
  */
 export type CategoryStrategy =
   | { kind: 'genre'; genre: string }
-  /** `years` = inclusive release-year range; only tracks with a known year in range are kept. */
-  | { kind: 'search'; queries: string[]; years?: readonly [number, number] }
+  /**
+   * `years` = inclusive release-year range; only tracks with a known year in range are kept.
+   * `youtube` = YouTube searches that fill the category with the original songs when the site is
+   * built (most viewed first); `queries` = the free sources that follow them and fill "Load more".
+   */
+  | { kind: 'search'; queries: string[]; years?: readonly [number, number]; youtube?: string[] }
   | { kind: 'trending' }
   | { kind: 'radio'; tags: string[] }
   | { kind: 'youtube-chart' };
+
+/** The languages SAHU MUSIC plays (see packages/api/src/language.ts). */
+export type Language = 'hindi' | 'haryanvi' | 'pahadi' | 'english';
 
 export interface Category {
   slug: string;
@@ -38,31 +45,42 @@ export interface Category {
   strategy: CategoryStrategy;
   /** Shown only when this provider is set up (e.g. YouTube needs an API key). */
   needs?: 'youtube';
+  /** Where it is listed: one of the four languages, a mood, live radio, or the charts. */
+  group: 'language' | 'mood' | 'radio' | 'chart';
+  /** The language a song from this category is in (used for "More like this"). */
+  language?: Language;
+  /** Name in Hindi, shown under the English name. */
+  local?: string;
 }
 
+/**
+ * SAHU MUSIC plays English, Hindi, Pahadi and Haryanvi songs only, and only the original songs
+ * (no ringtones, instrumentals, covers, remixes, lo-fi or unplugged versions).
+ */
 export const CATEGORIES: Category[] = [
-  // Every category is filled with COMPLETE songs from sources that authorise full streaming.
-  // Queries were chosen by checking which ones return full-length playable tracks on Audius.
-  { slug: 'bollywood-top', name: 'Bollywood Top Songs', blurb: 'Original film songs trending in India, in YouTube’s official player', tint: ['#B3122E', '#141414'], strategy: { kind: 'youtube-chart' }, needs: 'youtube' },
-  { slug: 'bollywood-radio', name: 'Bollywood Radio', blurb: 'Live Bollywood stations playing full songs non-stop', tint: ['#7A1F5A', '#141414'], strategy: { kind: 'radio', tags: ['bollywood', 'hindi'] } },
-  { slug: 'retro-radio', name: 'Retro Hindi Radio', blurb: 'Live stations for 90s and golden-era Hindi songs', tint: ['#5B3A12', '#141414'], strategy: { kind: 'radio', tags: ['bollywood 90s', 'retro bollywood', 'purane', 'old hindi', 'kishore', 'rafi', 'lata', 'mukesh'] } },
-  { slug: 'bhakti-radio', name: 'Bhakti Radio', blurb: 'Live bhajan and devotional stations', tint: ['#8A5A0F', '#141414'], strategy: { kind: 'radio', tags: ['bhajan', 'devotional', 'hindu', 'bhakti'] } },
-  { slug: 'hindi', name: 'Hindi', blurb: 'Hindi songs shared by independent creators', tint: ['#7A5A12', '#141414'], strategy: { kind: 'search', queries: ['hindi', 'hindi song'] } },
-  { slug: 'bollywood', name: 'Bollywood', blurb: 'Bollywood-style originals, covers and remixes shared by their creators', tint: ['#7A1F3D', '#141414'], strategy: { kind: 'search', queries: ['bollywood', 'bollywood remix'] } },
-  { slug: 'punjabi', name: 'Punjabi', blurb: 'Punjabi beats and bhangra', tint: ['#8A4B0F', '#141414'], strategy: { kind: 'search', queries: ['punjabi', 'bhangra'] } },
-  { slug: 'haryanvi', name: 'Haryanvi', blurb: 'Haryanvi sounds', tint: ['#2F5D2A', '#141414'], strategy: { kind: 'search', queries: ['haryanvi'] } },
-  { slug: 'english', name: 'English', blurb: 'Pop from around the world', tint: ['#1F3F7A', '#141414'], strategy: { kind: 'genre', genre: 'Pop' } },
-  { slug: 'old-hindi', name: 'Old Hindi', blurb: 'Retro and classic Hindi flavours', tint: ['#5B4636', '#141414'], strategy: { kind: 'search', queries: ['old hindi', 'old hindi songs'] } },
-  { slug: '90s-classics', name: '90s Classics', blurb: 'Tracks with the 90s sound', tint: ['#4A2B7A', '#141414'], strategy: { kind: 'search', queries: ['90s hindi', '90s'] } },
-  { slug: '2000s-hits', name: '2000s Hits', blurb: 'Tracks with the 2000s sound', tint: ['#0F5B6B', '#141414'], strategy: { kind: 'search', queries: ['2000s'] } },
-  { slug: 'romantic', name: 'Romantic', blurb: 'Love songs', tint: ['#8A1F4F', '#141414'], strategy: { kind: 'search', queries: ['romantic', 'love song'] } },
-  { slug: 'sad', name: 'Sad', blurb: 'For the quiet hours', tint: ['#2B3A55', '#141414'], strategy: { kind: 'search', queries: ['sad'] } },
-  { slug: 'party', name: 'Party', blurb: 'Turn it up', tint: ['#7A1F7A', '#141414'], strategy: { kind: 'search', queries: ['party'] } },
-  { slug: 'devotional', name: 'Devotional', blurb: 'Bhajans, kirtan and spiritual music', tint: ['#8A6A0F', '#141414'], strategy: { kind: 'genre', genre: 'Devotional' } },
-  { slug: 'lofi-hindi', name: 'Lo-fi Hindi', blurb: 'Slow, mellow Hindi lo-fi', tint: ['#1F5B4A', '#141414'], strategy: { kind: 'search', queries: ['lofi hindi'] } },
-  { slug: 'ghazal-qawwali', name: 'Ghazal & Qawwali', blurb: 'Ghazals, qawwali and sufi sounds', tint: ['#7A3F12', '#141414'], strategy: { kind: 'search', queries: ['ghazal', 'qawwali'] } },
-  { slug: 'independent-artists', name: 'Independent Artists', blurb: 'Trending right now from independent artists', tint: ['#D7AE55', '#141414'], strategy: { kind: 'trending' } },
+  // the four languages
+  { slug: 'hindi', name: 'Hindi', local: 'हिंदी', group: 'language', language: 'hindi', blurb: 'New and much-loved Hindi and Bollywood songs', tint: ['#E11D48', '#1A0710'], strategy: { kind: 'search', queries: ['hindi song', 'bollywood'], youtube: ['new hindi songs'] } },
+  { slug: 'haryanvi', name: 'Haryanvi', local: 'हरियाणवी', group: 'language', language: 'haryanvi', blurb: 'Haryanvi hits, from Renuka Panwar to Masoom Sharma', tint: ['#16A34A', '#06140B'], strategy: { kind: 'search', queries: ['haryanvi'], youtube: ['haryanvi songs'] } },
+  { slug: 'pahadi', name: 'Pahadi', local: 'पहाड़ी', group: 'language', language: 'pahadi', blurb: 'Garhwali, Kumaoni and Himachali songs from the hills', tint: ['#0EA5E9', '#04121B'], strategy: { kind: 'search', queries: ['pahadi', 'garhwali', 'himachali'], youtube: ['pahadi songs garhwali', 'himachali nati song'] } },
+  { slug: 'english', name: 'English', local: 'इंग्लिश', group: 'language', language: 'english', blurb: 'The English songs everyone is playing', tint: ['#6366F1', '#0B0B1F'], strategy: { kind: 'search', queries: ['pop', 'english song'], youtube: ['english songs'] } },
+  // charts
+  { slug: 'bollywood-top', name: 'Trending in India', group: 'chart', language: 'hindi', blurb: 'The most played songs in India right now', tint: ['#F43F5E', '#141414'], strategy: { kind: 'youtube-chart' }, needs: 'youtube' },
+  // moods (Hindi)
+  { slug: 'romantic', name: 'Romantic', local: 'प्यार', group: 'mood', language: 'hindi', blurb: 'Love songs', tint: ['#DB2777', '#1A0612'], strategy: { kind: 'search', queries: ['romantic hindi', 'love song hindi'], youtube: ['romantic hindi songs'] } },
+  { slug: 'sad', name: 'Sad', local: 'दर्द', group: 'mood', language: 'hindi', blurb: 'For the quiet hours', tint: ['#475569', '#0B0F16'], strategy: { kind: 'search', queries: ['sad hindi'], youtube: ['sad hindi songs'] } },
+  { slug: 'party', name: 'Party', local: 'पार्टी', group: 'mood', language: 'hindi', blurb: 'Turn it up', tint: ['#C026D3', '#160619'], strategy: { kind: 'search', queries: ['party hindi'], youtube: ['hindi party songs'] } },
+  { slug: 'old-hindi', name: 'Purane Gaane', local: 'पुराने गाने', group: 'mood', language: 'hindi', blurb: 'Golden-era Hindi film songs', tint: ['#B45309', '#170D04'], strategy: { kind: 'search', queries: ['old hindi'], youtube: ['old hindi songs'] } },
+  { slug: '90s-classics', name: '90s Hindi', local: '90 के गाने', group: 'mood', language: 'hindi', blurb: 'Kumar Sanu, Udit Narayan, Alka Yagnik and the 90s', tint: ['#7C3AED', '#100720'], strategy: { kind: 'search', queries: ['90s hindi'], youtube: ['90s hindi songs'] } },
+  { slug: 'bhajan', name: 'Bhajan', local: 'भजन', group: 'mood', language: 'hindi', blurb: 'Bhajans, aarti and devotional songs', tint: ['#EA580C', '#1A0A03'], strategy: { kind: 'search', queries: ['bhajan', 'aarti'], youtube: ['hindi bhajan'] } },
+  { slug: 'ghazal-qawwali', name: 'Ghazal & Sufi', local: 'ग़ज़ल', group: 'mood', language: 'hindi', blurb: 'Ghazals, qawwali and sufi songs', tint: ['#A16207', '#170F03'], strategy: { kind: 'search', queries: ['ghazal', 'qawwali'] } },
+  // live radio (Hindi stations)
+  { slug: 'bollywood-radio', name: 'Bollywood Radio', group: 'radio', language: 'hindi', blurb: 'Live Bollywood stations playing full songs non-stop', tint: ['#BE123C', '#141414'], strategy: { kind: 'radio', tags: ['bollywood', 'hindi'] } },
+  { slug: 'retro-radio', name: 'Retro Hindi Radio', group: 'radio', language: 'hindi', blurb: 'Live stations for 90s and golden-era Hindi songs', tint: ['#92400E', '#141414'], strategy: { kind: 'radio', tags: ['bollywood 90s', 'retro bollywood', 'purane', 'old hindi', 'kishore', 'rafi', 'lata', 'mukesh'] } },
+  { slug: 'bhakti-radio', name: 'Bhakti Radio', group: 'radio', language: 'hindi', blurb: 'Live bhajan and devotional stations', tint: ['#C2410C', '#141414'], strategy: { kind: 'radio', tags: ['bhajan', 'devotional', 'hindu', 'bhakti'] } },
 ];
+
+/** The four languages, in order. */
+export const LANGUAGES = CATEGORIES.filter((c) => c.group === 'language');
 
 export const getCategory = (slug: string): Category | undefined =>
   CATEGORIES.find((c) => c.slug === slug);

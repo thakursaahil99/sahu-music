@@ -7,13 +7,15 @@ import { JamendoProvider } from './jamendo';
 import type { MusicProvider, TrendingOpts } from './provider';
 import { RadioProvider } from './radio';
 import { hindiFirst, normalizeText, rankSearch, scoreSearch } from './rank';
+import { isAllowedLanguage } from './language';
+import { isOriginalSong } from './originals';
 import { filterPlayable, unavailableReason } from './rights';
 import { YoutubeProvider } from './youtube';
 
 export type CategoryStrategyInput =
   | { kind: 'genre'; genre: string }
   /** `years` keeps only tracks released in that inclusive range (tracks without a known year are dropped). */
-  | { kind: 'search'; queries: string[]; years?: readonly [number, number] }
+  | { kind: 'search'; queries: string[]; years?: readonly [number, number]; youtube?: string[] }
   | { kind: 'trending' }
   /** Live radio stations tagged with any of these tags. */
   | { kind: 'radio'; tags: string[] }
@@ -73,6 +75,11 @@ export interface MusicServiceConfig {
   forceDemo?: boolean;
   /** Nobody is waiting (building the site): long timeouts and more retries instead of quick answers. */
   patient?: boolean;
+  /**
+   * Fill categories that name YouTube searches from YouTube (each costs 100 quota units). On for the
+   * site build, which shares the rows with every visitor; off in browsers.
+   */
+  youtubeRows?: boolean;
   /** Extra providers (modular architecture – plug in more authorised sources here). */
   extraProviders?: MusicProvider[];
 }
@@ -217,8 +224,9 @@ export class MusicService {
     return unavailableReason(track, this.blocklist, { allowPreviews: this.previewsAllowed });
   }
 
+  /** Playable, original songs in the languages SAHU MUSIC carries (see language.ts, originals.ts). */
   private playable(tracks: Track[]): Track[] {
-    const ok = filterPlayable(tracks, this.blocklist, { allowPreviews: this.previewsAllowed });
+    const ok = filterPlayable(tracks, this.blocklist, { allowPreviews: this.previewsAllowed }).filter((t) => isAllowedLanguage(t) && isOriginalSong(t));
     this.remember(ok);
     return ok;
   }
@@ -256,7 +264,9 @@ export class MusicService {
 
   /** Best title match first, Hindi/Indian music ahead of the rest (see rank.ts). */
   async searchTracks(query: string, page?: PageOpts, opts: SearchOpts = {}): Promise<Track[]> {
-    const pick = (p: MusicProvider) => (opts.userSearch || !p.onDemandSearch) && !opts.exclude?.includes(p.id);
+    // typed searches skip the Archive (slow, rarely the song you mean) and radio (stations, not songs)
+    const exclude = opts.exclude ?? (opts.userSearch ? (['archive', 'radio'] as ProviderId[]) : undefined);
+    const pick = (p: MusicProvider) => (opts.userSearch || !p.onDemandSearch) && !exclude?.includes(p.id);
     const rank = (found: Track[]) => rankSearch(query, this.playable(found));
     const { onPartial, signal } = opts;
     return rank(
@@ -293,6 +303,11 @@ export class MusicService {
    * Used for the home page so Hindi music leads instead of the global chart.
    */
   async getHindiHits(limit = 20): Promise<Track[]> {
+    if (this.cfg.youtubeRows && this.provider('youtube')) {
+      // the real songs: the most-viewed new Hindi songs on YouTube, then the chart
+      const yt = await this.youtubeSearch(['new hindi songs', 'latest bollywood songs']);
+      if (yt.length >= 8) return yt.sort((a, b) => (b.playCount ?? 0) - (a.playCount ?? 0)).slice(0, limit);
+    }
     const lists = await Promise.all(
       // the Archive is slow and has no play counts, radio has no songs: both stay out of this row
       // only the most-played ordering is asked for: the row is sorted by plays anyway (half the requests)
@@ -319,6 +334,15 @@ export class MusicService {
     if (strategy.kind === 'youtube-chart') return this.getYoutubeChart(page);
     if (strategy.kind === 'genre') return this.getTrending({ ...page, genre: strategy.genre, time: 'month' });
     const years = strategy.years;
+    if (strategy.youtube?.length && this.cfg.youtubeRows && this.provider('youtube') && !(page.offset ?? 0)) {
+      // original songs from YouTube first (most viewed first), then the free sources
+      const [yt, rest] = await Promise.all([
+        this.youtubeSearch(strategy.youtube),
+        Promise.all(strategy.queries.map((q) => this.searchTracks(q, page).catch(() => [] as Track[]))).then(interleave),
+      ]);
+      const seen = new Set(yt.map((t) => t.title.toLowerCase()));
+      return [...yt.sort((a, b) => (b.playCount ?? 0) - (a.playCount ?? 0)), ...this.playable(rest).filter((t) => !seen.has(t.title.toLowerCase()))];
+    }
     if (!years) {
       const lists = await Promise.all(strategy.queries.map((q) => this.searchTracks(q, page).catch(() => [] as Track[])));
       return this.playable(interleave(lists));
@@ -335,6 +359,15 @@ export class MusicService {
       ),
     );
     return this.playable(interleave(lists));
+  }
+
+  /** YouTube songs for these searches (build time only: each search costs 100 quota units). */
+  private async youtubeSearch(queries: string[]): Promise<Track[]> {
+    const yt = this.provider('youtube');
+    if (!yt) return [];
+    const lists = await Promise.all(queries.map((q) => yt.searchTracks(q, { limit: 50 }).catch(() => [] as Track[])));
+    const seen = new Set<string>();
+    return this.playable(interleave(lists)).filter((t) => !seen.has(t.providerTrackId) && !!seen.add(t.providerTrackId));
   }
 
   async getTrack(provider: string, id: string): Promise<Track | null> {

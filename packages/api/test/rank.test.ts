@@ -58,7 +58,7 @@ describe('search ranking', () => {
     expect(isHindiLeaning(t('तुम ही हो'))).toBe(true);
     expect(isHindiLeaning(t('Shayad', { artist: 'Arijit Singh cover' }))).toBe(true);
     expect(isHindiLeaning(t('Summer Nights', { genre: 'House' }))).toBe(false);
-    expect(titles(hindiFirst([t('House Track'), t('Punjabi Beat')]))).toEqual(['Punjabi Beat', 'House Track']);
+    expect(titles(hindiFirst([t('House Track'), t('Haryanvi Beat')]))).toEqual(['Haryanvi Beat', 'House Track']);
   });
 
   it('normalises punctuation and doubled letters', () => {

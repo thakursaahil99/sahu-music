@@ -6,18 +6,19 @@ import type { Track } from '@sahu/models';
  * Providers return fuzzy matches in a weak order (the song whose name was typed in full
  * can sit at position 40). We re-rank a larger pool of results ourselves:
  *   1. how well the title matches what the listener typed (exact > starts with > contains > words)
- *   2. Hindi / Indian music first – SAHU MUSIC's audience
- *   3. popularity
+ *   2. popularity: among songs that match, the one played most on YouTube comes first
+ *   3. Hindi, Haryanvi and Pahadi music ahead of the rest – SAHU MUSIC's audience
  *   4. very short uploads (ringtone-length clips) sink to the bottom
  * Results that match none of the typed words are dropped when better ones exist.
  */
 
-const INDIC_SCRIPT = /[ऀ-ॿ਀-੿]/; // Devanagari, Gurmukhi
+const INDIC_SCRIPT = /[ऀ-ॿ]/; // Devanagari
 
 const HINDI_TERMS = new Set([
-  'hindi', 'bollywood', 'punjabi', 'desi', 'india', 'indian', 'haryanvi', 'bhojpuri', 'urdu', 'ghazal', 'bhajan', 'qawwali', 'qawali',
-  'sufi', 'filmi', 'hindustani', 'rajasthani', 'marathi', 'gujarati', 'bhangra', 'kirtan', 'aarti', 'mantra', 'chalisa', 'bhakti',
-  'arijit', 'shreya', 'kishore', 'lata', 'rafi', 'atif', 'jubin', 'badshah', 'diljit', 'sidhu', 'udit', 'sanu', 'alka', 'sonu', 'neha',
+  'hindi', 'bollywood', 'desi', 'india', 'indian', 'haryanvi', 'pahadi', 'pahari', 'garhwali', 'kumaoni', 'himachali', 'nati', 'jaunsari',
+  'dogri', 'urdu', 'ghazal', 'bhajan', 'qawwali', 'qawali', 'sufi', 'filmi', 'hindustani', 'kirtan', 'aarti', 'mantra', 'chalisa', 'bhakti',
+  'arijit', 'shreya', 'kishore', 'lata', 'rafi', 'atif', 'jubin', 'badshah', 'udit', 'sanu', 'alka', 'sonu', 'neha', 'masoom', 'sharma',
+  'renuka', 'panwar', 'pranjal', 'dahiya', 'sapna', 'choudhary', 'negi', 'inder', 'arya', 'kishan', 'mahipal', 'kanwar', 'grewal',
   'kakkar', 'ghoshal', 'mangeshkar', 'nigam', 'pritam', 'rahman', 'hindisong', 'hindisongs', 'bollywoodsongs', 'lofihindi',
 ]);
 
@@ -66,9 +67,11 @@ export function scoreSearch(query: string, t: Track): SearchScore {
   else if (` ${title} `.includes(` ${q} `)) score += 80;
   score += 60 * inTitle + 30 * matched;
   if (matched === 1) score += 25;
-  if (isHindiLeaning(t)) score += 20;
+  if (isHindiLeaning(t)) score += 15;
   if (t.official) score += 30; // the label's or artist's own upload: the original song
-  score += Math.min(20, Math.log10((t.playCount ?? 0) + 1) * 4);
+  // Popularity: a song viewed 500 million times beats a fresh upload with the same words in its name.
+  // 1k plays ≈ 21, 100k ≈ 35, 10M ≈ 49, 1B ≈ 63 points.
+  score += Math.min(65, Math.log10((t.playCount ?? 0) + 1) * 7);
   if (t.duration > 0 && t.duration < 45) score -= 50; // ringtone-length clip, not a song
   else if (t.duration > 0 && t.duration < 60) score -= 15;
   return { score, matched };

@@ -1,17 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import { CATEGORIES, formatCount, formatDuration, getCategory, isSafeId, isValidEmail, sanitizeQuery, validatePassword, validateTitle } from '../src';
+import { CATEGORIES, LANGUAGES, formatCount, formatDuration, getCategory, isSafeId, isValidEmail, sanitizeQuery, validatePassword, validateTitle } from '../src';
 
 describe('categories', () => {
-  it('contains every required category', () => {
+  it('has the four languages first, and no other languages', () => {
+    expect(LANGUAGES.map((c) => c.name)).toEqual(['Hindi', 'Haryanvi', 'Pahadi', 'English']);
+    expect(CATEGORIES.some((c) => /punjabi|bhojpuri|lofi/i.test(c.slug + c.name))).toBe(false);
     const names = CATEGORIES.map((c) => c.name);
-    for (const n of ['Hindi', 'Bollywood', 'Punjabi', 'Haryanvi', 'English', 'Old Hindi', '90s Classics', '2000s Hits', 'Romantic', 'Sad', 'Party', 'Devotional', 'Independent Artists']) {
+    for (const n of ['Romantic', 'Sad', 'Party', 'Purane Gaane', '90s Hindi', 'Bhajan', 'Trending in India']) {
       expect(names).toContain(n);
     }
   });
 
   it('has unique slugs and a live-data strategy for each', () => {
     expect(new Set(CATEGORIES.map((c) => c.slug)).size).toBe(CATEGORIES.length);
-    expect(getCategory('devotional')?.strategy).toEqual({ kind: 'genre', genre: 'Devotional' });
+    expect(getCategory('haryanvi')?.strategy).toMatchObject({ kind: 'search', youtube: ['haryanvi songs'] });
     expect(getCategory('nope')).toBeUndefined();
   });
 });

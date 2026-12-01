@@ -50,6 +50,11 @@ async function build(): Promise<Catalogue | null> {
     jamendoClientId: env.jamendoClientId || undefined,
     radio: env.radio,
     archive: env.archive,
+    // the build fills the language and mood rows with the original songs from YouTube once,
+    // for every visitor (browsers never spend YouTube quota on rows)
+    youtubeApiKey: env.youtubeApiKey || undefined,
+    youtubeRegion: env.youtubeRegion,
+    youtubeRows: true,
     patient: true,
   });
   const [hits, playlists, chart] = await Promise.all([
@@ -61,7 +66,7 @@ async function build(): Promise<Catalogue | null> {
   if (music.isDemoMode() || !hits?.length) return null;
 
   const rows: Record<string, Track[]> = {};
-  const todo = CATEGORIES.filter((c) => c.needs !== 'youtube');
+  const todo = CATEGORIES.filter((c) => c.needs !== 'youtube' || !!env.youtubeApiKey);
   // a few at a time: polite to the providers, and the build stays quick
   for (let i = 0; i < todo.length; i += 4) {
     await Promise.all(

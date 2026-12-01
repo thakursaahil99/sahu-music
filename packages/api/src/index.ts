@@ -10,3 +10,6 @@ export * from './radio';
 export * from './archive';
 export * from './demo';
 export * from './service';
+export * from './language';
+export * from './originals';
+export * from './similar';
