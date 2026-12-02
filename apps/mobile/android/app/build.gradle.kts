@@ -54,6 +54,8 @@ android {
         release {
             // Every update must be signed with the same key, or Android refuses to install it.
             signingConfig = signingConfigs.getByName(if (hasReleaseKey) "release" else "debug")
+            // Flutter turns on R8 for release builds; app-specific keep rules live here.
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
 }
