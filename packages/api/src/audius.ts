@@ -216,6 +216,29 @@ export class AudiusProvider implements MusicProvider {
     if (!idOk(id)) return null;
     return this.mapTrack(await this.get(`/tracks/${id}`));
   }
+
+  /**
+   * Direct addresses of a track's audio: the content node Audius picks, then the same file on its
+   * mirror nodes. Used when the usual /stream address fails (a content node can be down for a while).
+   * Only https addresses on plain host names are returned.
+   */
+  async streamSources(id: string): Promise<string[]> {
+    if (!idOk(id)) return [];
+    const t = await this.get(`/tracks/${id}`);
+    const main = typeof t?.stream?.url === 'string' ? t.stream.url : '';
+    let u: URL;
+    try {
+      u = new URL(main);
+    } catch {
+      return [];
+    }
+    if (u.protocol !== 'https:') return [];
+    const path = `${u.pathname}${u.search}`;
+    const hosts = [u.origin, ...(Array.isArray(t.stream?.mirrors) ? t.stream.mirrors : [])].filter(
+      (h: unknown): h is string => typeof h === 'string' && /^https:\/\/[a-z0-9.-]+(:\d+)?$/i.test(h),
+    );
+    return [...new Set(hosts)].map((h) => `${h}${path}`);
+  }
   async getArtist(id: string): Promise<Artist | null> {
     if (!idOk(id)) return null;
     return this.mapArtist(await this.get(`/users/${id}`));
