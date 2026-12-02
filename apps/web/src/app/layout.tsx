@@ -16,6 +16,13 @@ const siteUrl = env.siteUrl;
 
 const HEAL_SCRIPT = `(function(){var K='sahu-heal';function heal(u){var seen='';try{seen=sessionStorage.getItem(K)||''}catch(_){}if(!u||u.indexOf('/_next/static/')<0||seen.indexOf(u)>=0||seen.split(' ').length>3)return;try{sessionStorage.setItem(K,seen+' '+u)}catch(_){}fetch(u,{cache:'reload'}).then(function(r){if(r.ok)location.reload()},function(){})}addEventListener('error',function(e){var el=e.target;if(el&&(el.tagName==='LINK'||el.tagName==='SCRIPT'))heal(el.href||el.src)},true);addEventListener('load',function(){var es=performance.getEntriesByType('resource');for(var i=0;i<es.length;i++){if(es[i].responseStatus>=400)heal(es[i].name)}})})();`;
 
+/**
+ * iPhone/iPad: Apple removes picture-in-picture from Home Screen web apps, so there the Home Screen
+ * icon opens the site in Safari (where a YouTube song can keep playing in the small window) instead
+ * of as a full-screen web app. Android and computers keep the app mode.
+ */
+const IOS_SCRIPT = `(function(){var iOS=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);if(!iOS)return;function fix(){var l=document.querySelector('link[rel="manifest"]');if(l&&l.getAttribute('href')!=='/manifest-ios.webmanifest')l.setAttribute('href','/manifest-ios.webmanifest');var ms=document.querySelectorAll('meta[name="apple-mobile-web-app-capable"],meta[name="mobile-web-app-capable"]');for(var i=0;i<ms.length;i++)ms[i].parentNode.removeChild(ms[i])}fix();document.addEventListener('DOMContentLoaded',fix);addEventListener('load',fix)})();`;
+
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
   title: { default: 'SAHU MUSIC – Har Gaana, Ek Jagah.', template: '%s · SAHU MUSIC' },
@@ -57,6 +64,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
             "404" for it for a long time and the page stays unstyled. Fetch the file again past the cache (which
             replaces the bad entry) and reload, at most 3 times per visit. Runs before any of those files are requested. */}
         <script dangerouslySetInnerHTML={{ __html: HEAL_SCRIPT }} />
+        <script dangerouslySetInnerHTML={{ __html: IOS_SCRIPT }} />
         {/* Open the connections to the music servers while the page is still loading, so the
             first search answers and the first song starts sooner. */}
         <link rel="preconnect" href="https://api.audius.co" crossOrigin="anonymous" />
