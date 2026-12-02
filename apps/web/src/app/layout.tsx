@@ -21,7 +21,7 @@ const HEAL_SCRIPT = `(function(){var K='sahu-heal';function heal(u){var seen='';
  * icon opens the site in Safari (where a YouTube song can keep playing in the small window) instead
  * of as a full-screen web app. Android and computers keep the app mode.
  */
-const IOS_SCRIPT = `(function(){var iOS=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);if(!iOS)return;function fix(){var l=document.querySelector('link[rel="manifest"]');if(l&&l.getAttribute('href')!=='/manifest-ios.webmanifest')l.setAttribute('href','/manifest-ios.webmanifest');var ms=document.querySelectorAll('meta[name="apple-mobile-web-app-capable"],meta[name="mobile-web-app-capable"]');for(var i=0;i<ms.length;i++)ms[i].parentNode.removeChild(ms[i])}fix();document.addEventListener('DOMContentLoaded',fix);addEventListener('load',fix)})();`;
+const IOS_SCRIPT = `(function(){var iOS=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);if(!iOS)return;var M='/manifest-ios.webmanifest';function fix(){var ls=document.querySelectorAll('link[rel="manifest"]');for(var i=0;i<ls.length;i++)if(ls[i].getAttribute('href')!==M)ls[i].setAttribute('href',M);var ms=document.querySelectorAll('meta[name="apple-mobile-web-app-capable"],meta[name="mobile-web-app-capable"]');for(var j=0;j<ms.length;j++)ms[j].parentNode.removeChild(ms[j])}fix();document.addEventListener('DOMContentLoaded',fix);addEventListener('load',fix);try{new MutationObserver(fix).observe(document.head,{childList:true,subtree:true,attributes:true,attributeFilter:['href']})}catch(_){}})();`;
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
