@@ -6,8 +6,8 @@ import { trackKey, type Collection, type Track } from '@sahu/models';
 import { ERAS, getCategory, LANGUAGES } from '@sahu/shared';
 import { AdSlot } from '@/components/AdSlot';
 import { Artwork } from '@/components/Artwork';
-import { EcgLine, PulseHeart } from '@/components/Heartbeat';
 import { Icon } from '@/components/icons';
+import { RadioDeck } from '@/components/RadioDeck';
 import { QuickTile, TrackCard, useWarm } from '@/components/tracks';
 import { CardSkeletonRow, CategoryTile, CollectionCard, EmptyState, ErrorState, LazyMount, Row, Section } from '@/components/ui';
 import { fetchVerifiedSongs } from '@/lib/catalogue';
@@ -97,11 +97,7 @@ function Hero({ hits, loading }: { hits: Track[] | null; loading: boolean }) {
           // eslint-disable-next-line @next/next/no-img-element
           <img src={top.artwork.replace(/(1000x1000)(\.jpg)/, '480x480$2')} alt="" className="h-full w-full scale-125 object-cover opacity-40 blur-2xl" />
         )}
-        <div className="absolute inset-0 bg-gradient-to-br from-[#2e0a16]/90 via-ink/80 to-[#240a1f]/90" />
-        {/* the brand heartbeat, always alive behind the headline */}
-        <div className="absolute inset-x-0 bottom-3 opacity-40 md:bottom-6">
-          <EcgLine playing height={96} />
-        </div>
+        <div className="absolute inset-0 bg-gradient-to-br from-[#1a0303]/90 via-ink/85 to-black/90" />
         <div className="hero-blob -left-24 -top-28 h-72 w-72 bg-pulse/30" />
         <div className="hero-blob -bottom-32 right-0 h-80 w-80 bg-rose/20" />
       </div>
@@ -109,7 +105,7 @@ function Hero({ hits, loading }: { hits: Track[] | null; loading: boolean }) {
       <div className="relative grid gap-6 p-5 xs:p-6 md:p-8 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:items-center lg:gap-10 lg:p-10">
         <div className="min-w-0">
           <p className="inline-flex items-center gap-2 rounded-full bg-white/[0.07] px-3 py-1 text-[11px] font-bold uppercase tracking-[0.2em] text-pulse ring-1 ring-white/10">
-            <PulseHeart size={13} />
+            <span className="h-1.5 w-1.5 rounded-full bg-pulse shadow-[0_0_8px_#ff2d2d]" aria-hidden="true" />
             {greeting || 'SAHU MUSIC'}
           </p>
           <h1 className="text-balance mt-4 text-[2.5rem] font-extrabold leading-[0.96] tracking-tight text-white xs:text-[2.9rem] md:text-[3.4rem] xl:text-[4.5rem]">
@@ -118,7 +114,7 @@ function Hero({ hits, loading }: { hits: Track[] | null; loading: boolean }) {
           <p className="mt-3 max-w-md text-sm text-white/70 md:text-[15px]">Full songs, start to finish. No subscription, no sign-up — just press play.</p>
           <div className="mt-5 flex flex-wrap items-center gap-2.5">
             <button type="button" className="btn-pulse !px-6 !py-3" disabled={!hits?.length} onClick={() => hits && playQueue(hits, 0)} {...intent}>
-              <Icon name="heartFill" size={17} className="animate-beat" /> Play Hindi hits
+              <Icon name="play" size={17} /> Play Hindi hits
             </button>
             <Link href="/explore" className="btn-outline !py-3">
               <Icon name="compass" size={17} /> Explore
@@ -160,7 +156,7 @@ function LanguagePicker() {
           key={c.slug}
           href={`/genre/${c.slug}`}
           className="card-lift sheen group relative flex h-24 flex-col justify-end overflow-hidden rounded-2xl p-3.5 ring-1 ring-white/10 transition hover:ring-white/30 md:h-28 md:p-4"
-          style={{ background: `radial-gradient(120% 100% at 100% 0%, ${c.tint[0]}cc, transparent 60%), linear-gradient(160deg, ${c.tint[1]}, #0a0609)` }}
+          style={{ background: 'radial-gradient(120% 100% at 100% 0%, rgba(255,45,45,0.38), transparent 60%), linear-gradient(160deg, #161616, #000)' }}
         >
           <span className="absolute right-3 top-1.5 font-display text-4xl font-extrabold leading-none text-white/[0.14] transition duration-500 group-hover:scale-110 group-hover:text-white/25 md:text-5xl" aria-hidden="true">
             {c.local?.slice(0, 2)}
@@ -179,7 +175,7 @@ function MoodChips() {
     <nav aria-label="Moods" className="no-scrollbar swipe-fade -mx-4 mb-8 flex gap-2 overflow-x-auto px-4 md:-mx-6 md:px-6 lg:-mx-8 lg:px-8">
       {moods.map((c) => (
         <Link key={c.slug} href={`/genre/${c.slug}`} className="chip">
-          <span className="h-2.5 w-2.5 rounded-full" style={{ background: c.tint[0], boxShadow: `0 0 10px ${c.tint[0]}` }} aria-hidden="true" />
+          <span className="h-2 w-2 rounded-full bg-pulse shadow-[0_0_8px_#ff2d2d]" aria-hidden="true" />
           {c.name}
         </Link>
       ))}
@@ -195,7 +191,7 @@ function DecadeChips() {
       <nav className="no-scrollbar swipe-fade -mx-4 flex gap-2 overflow-x-auto px-4 md:-mx-6 md:px-6 lg:-mx-8 lg:px-8">
         {ERAS.map((c) => (
           <Link key={c.slug} href={`/genre/${c.slug}`} className="chip whitespace-nowrap">
-            <span className="h-2.5 w-2.5 rounded-full" style={{ background: c.tint[0], boxShadow: `0 0 10px ${c.tint[0]}` }} aria-hidden="true" />
+            <span className="h-2 w-2 rounded-full bg-pulse shadow-[0_0_8px_#ff2d2d]" aria-hidden="true" />
             {c.name}
           </Link>
         ))}
@@ -256,7 +252,7 @@ export function HomeView({ snapshot }: { snapshot: HomeSnapshot | null }) {
 
       {/* original film songs (YouTube official player) and live Bollywood radio come right after the Hindi hits */}
       {youtubeEnabled && <CategoryRow slug="bollywood-top" />}
-      <CategoryRow slug={HOME_RADIO_ROW} initial={built(HOME_RADIO_ROW)} refreshDelayMs={2500} />
+      <RadioDeck initial={built(HOME_RADIO_ROW)} />
 
       <Section title="Browse categories" href="/explore">
         <div className="stagger grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:gap-3 lg:grid-cols-4 xl:grid-cols-5">

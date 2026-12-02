@@ -23,7 +23,13 @@ export function EcgLine({ playing, height = 32, className = '' }: { playing: boo
 }
 
 export function PulseHeart({ size = 16, playing = true, className = '' }: { size?: number; playing?: boolean; className?: string }) {
-  return <Icon name="heartFill" size={size} className={`text-dyn ${playing ? 'animate-beat' : ''} ${className}`} aria-label={playing ? 'Now playing' : 'Paused'} role="img" />;
+  // a small gold dot that beats while a song plays
+  const dot = Math.round(size * 0.62);
+  return (
+    <span role="img" aria-label={playing ? 'Now playing' : 'Paused'} className={`inline-flex shrink-0 items-center justify-center ${className}`} style={{ width: size, height: size }}>
+      <span className={`rounded-full bg-dyn shadow-[0_0_8px_rgb(var(--dyn-r)_var(--dyn-g)_var(--dyn-b)/0.8)] ${playing ? 'animate-beat' : 'opacity-60'}`} style={{ width: dot, height: dot }} />
+    </span>
+  );
 }
 
 /** Cover art that beats while it plays, with rings spreading out like a pulse. */

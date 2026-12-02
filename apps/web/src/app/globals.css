@@ -7,21 +7,21 @@
  * fades in instead of jumping (browsers without @property simply switch). Default: brand pulse.
  */
 @property --dyn-r { syntax: '<number>'; inherits: true; initial-value: 255; }
-@property --dyn-g { syntax: '<number>'; inherits: true; initial-value: 59; }
-@property --dyn-b { syntax: '<number>'; inherits: true; initial-value: 92; }
+@property --dyn-g { syntax: '<number>'; inherits: true; initial-value: 45; }
+@property --dyn-b { syntax: '<number>'; inherits: true; initial-value: 45; }
 
 @layer base {
   :root {
     color-scheme: dark;
     --dyn-r: 255;
-    --dyn-g: 59;
-    --dyn-b: 92;
+    --dyn-g: 45;
+    --dyn-b: 45;
     transition: --dyn-r 1.2s ease, --dyn-g 1.2s ease, --dyn-b 1.2s ease;
   }
   html,
   body {
     height: 100%;
-    background: #0a0609;
+    background: #000000;
     color: #fff;
     -webkit-tap-highlight-color: transparent;
   }
@@ -36,17 +36,17 @@
     letter-spacing: -0.025em;
   }
   :focus-visible {
-    outline: 2px solid #ff3b5c;
+    outline: 2px solid #ff2d2d;
     outline-offset: 2px;
     border-radius: 8px;
   }
   ::selection {
-    background: #ff3b5c;
+    background: #ff2d2d;
     color: #fff;
   }
   * {
     scrollbar-width: thin;
-    scrollbar-color: #35202b transparent;
+    scrollbar-color: #262626 transparent;
   }
 }
 
@@ -146,32 +146,32 @@
 
 /* loading placeholders with a moving highlight */
 .skeleton {
-  background: linear-gradient(100deg, #1a0f15 30%, #2c1a23 50%, #1a0f15 70%);
+  background: linear-gradient(100deg, #0f0f0f 30%, #1e1e1e 50%, #0f0f0f 70%);
   background-size: 200% 100%;
   animation: sm-shimmer 1.6s linear infinite;
 }
 
-/* heartbeat-red lettering */
+/* white → red lettering */
 .text-pulse-gradient {
-  background: linear-gradient(95deg, #ffb4a2 0%, #ff5c7a 40%, #ff3b5c 65%, #ff2e8a 100%);
+  background: linear-gradient(95deg, #ffffff 0%, #ffd1d1 35%, #ff5a5a 72%, #ff2d2d 100%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
 }
 
-/* primary button: heartbeat red with a soft top light */
+/* primary button: red with a soft top light */
 .btn-pulse {
-  background-image: linear-gradient(180deg, #ff6a85 0%, #ff3b5c 55%, #e0204a 100%);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 12px 30px -12px rgba(255, 59, 92, 0.85);
+  background-image: linear-gradient(180deg, #ff5a5a 0%, #ff2d2d 55%, #d91e1e 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 12px 30px -12px rgba(255, 45, 45, 0.8);
 }
 
 /* the page backdrop: light in the colour of the song that is playing (static, no blur animation) */
 .app-backdrop {
   background:
     radial-gradient(70% 50% at 12% -10%, rgb(var(--dyn-r) var(--dyn-g) var(--dyn-b) / 0.22), transparent 70%),
-    radial-gradient(55% 45% at 100% 0%, rgba(255, 46, 138, 0.1), transparent 70%),
+    radial-gradient(55% 45% at 100% 0%, rgba(255, 255, 255, 0.05), transparent 70%),
     radial-gradient(70% 55% at 60% 125%, rgb(var(--dyn-r) var(--dyn-g) var(--dyn-b) / 0.09), transparent 70%),
-    #0a0609;
+    #000000;
 }
 .main-panel {
   background: transparent;
@@ -179,15 +179,15 @@
 
 /* frosted bars */
 .glass {
-  background: rgba(14, 8, 12, 0.78);
+  background: rgba(8, 8, 8, 0.78);
   -webkit-backdrop-filter: blur(20px) saturate(160%);
   backdrop-filter: blur(20px) saturate(160%);
 }
 /* glass tinted with the song's colour (player dock) */
 .glass-dyn {
   background:
-    linear-gradient(100deg, rgb(var(--dyn-r) var(--dyn-g) var(--dyn-b) / 0.18), rgba(14, 8, 12, 0) 55%),
-    rgba(14, 8, 12, 0.86);
+    linear-gradient(100deg, rgb(var(--dyn-r) var(--dyn-g) var(--dyn-b) / 0.18), rgba(8, 8, 8, 0) 55%),
+    rgba(8, 8, 8, 0.86);
   -webkit-backdrop-filter: blur(22px) saturate(170%);
   backdrop-filter: blur(22px) saturate(170%);
 }
@@ -326,7 +326,7 @@
 }
 .np-line.live > i {
   width: 100% !important;
-  background: linear-gradient(90deg, transparent, #ff4f8b, transparent);
+  background: linear-gradient(90deg, transparent, #ff2d2d, transparent);
   animation: sm-glint 1.6s ease-in-out infinite;
 }
 
@@ -368,7 +368,7 @@
   cursor: default;
 }
 .wave-wrap:has(.wave-input:focus-visible) {
-  outline: 2px solid #ff3b5c;
+  outline: 2px solid #ff2d2d;
   outline-offset: 4px;
   border-radius: 8px;
 }
@@ -445,4 +445,125 @@
   .beat-ring {
     display: none;
   }
+}
+
+/* ── SAHU FM: live radio as a radio set ─────────────────────────── */
+.radio-box {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+  padding: 16px;
+  border-radius: 28px;
+  background: linear-gradient(160deg, #161616, #050505);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: 0 30px 70px -30px rgba(255, 45, 45, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+@media (min-width: 768px) {
+  .radio-box { grid-template-columns: 110px minmax(0, 1fr) 110px; padding: 24px; }
+}
+.radio-speaker {
+  border-radius: 18px;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.2) 2px, transparent 2.5px) 0 0 / 13px 13px, #0a0a0a;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+.radio-screen {
+  padding: 16px 20px;
+  border-radius: 16px;
+  background: #000;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: inset 0 0 40px rgba(255, 45, 45, 0.12);
+  min-width: 0;
+}
+.onair {
+  flex-shrink: 0;
+  padding: 3px 10px;
+  border-radius: 6px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.35);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+}
+.onair.on {
+  color: #fff;
+  background: #ff2d2d;
+  border-color: #ff2d2d;
+  box-shadow: 0 0 18px rgba(255, 45, 45, 0.7);
+  animation: sm-glint 1.6s ease-in-out infinite;
+}
+.radio-static {
+  height: 2px;
+  margin-top: 16px;
+  background: repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.25) 0 6px, transparent 6px 12px);
+}
+.radio-dial {
+  position: relative;
+  padding: 10px 14px 12px;
+  border-radius: 14px;
+  background: #0a0a0a;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+.radio-scale {
+  display: flex;
+  justify-content: space-between;
+  font-size: 10px;
+  color: rgba(255, 255, 255, 0.4);
+  padding-bottom: 10px;
+  font-variant-numeric: tabular-nums;
+  background: repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.18) 0 1px, transparent 1px 9px) bottom / 100% 6px no-repeat;
+}
+.radio-st {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 6px 6px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.5);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: center;
+  transition: color 0.2s, background 0.2s;
+}
+.radio-st:hover { color: #fff; background: rgba(255, 255, 255, 0.05); }
+.radio-st.on { color: #ff2d2d; text-shadow: 0 0 12px rgba(255, 45, 45, 0.8); }
+.radio-needle {
+  position: absolute;
+  top: 6px;
+  bottom: 6px;
+  width: 2px;
+  background: #ff2d2d;
+  box-shadow: 0 0 10px #ff2d2d;
+  transition: left 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
+  pointer-events: none;
+}
+.radio-knob {
+  display: grid;
+  place-items: center;
+  width: 50px;
+  height: 50px;
+  border-radius: 50%;
+  color: #fff;
+  background: conic-gradient(from 200deg, #3a3a3a, #111, #3a3a3a);
+  box-shadow: 0 8px 18px -6px #000, inset 0 0 0 6px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.15);
+  transition: transform 0.3s;
+}
+.radio-knob:hover { transform: rotate(-25deg); }
+.radio-knob.k2:hover { transform: rotate(25deg); }
+.radio-knob:disabled { opacity: 0.4; }
+.radio-band {
+  padding: 7px 14px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.65);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  transition: background 0.2s, color 0.2s;
+}
+.radio-band:hover { color: #fff; }
+.radio-band.on { background: #fff; color: #000; border-color: #fff; }
+@media (prefers-reduced-motion: reduce) {
+  .onair.on { animation: none; }
 }

@@ -9,7 +9,6 @@ import { music } from '@/lib/music';
 import { usePlayer } from '@/lib/player';
 import { useToast } from '@/lib/toast';
 import { Artwork } from './Artwork';
-import { PulseHeart } from './Heartbeat';
 import { Icon } from './icons';
 
 /** Plain link to a YouTube search for the song (no scraping, no embedding – the user leaves to YouTube). */
@@ -42,7 +41,7 @@ export function LiveBadge({ className = '' }: { className?: string }) {
 /** Plays in YouTube's official video player. */
 export function VideoBadge({ className = '', official = false }: { className?: string; official?: boolean }) {
   return (
-    <span className={`shrink-0 rounded bg-[#ff0033]/15 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[#ff5c7a] ${className}`} title="Plays in YouTube's official player">
+    <span className={`shrink-0 rounded bg-[#ff0033]/15 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[#ff5c5c] ${className}`} title="Plays in YouTube's official player">
       {official ? 'Official · YouTube' : 'YouTube'}
     </span>
   );
@@ -75,9 +74,15 @@ export function PreviewBadge({ className = '' }: { className?: string }) {
   );
 }
 
-/** "This song is playing": a beating heart (the app's heartbeat). */
+/** "This song is playing": three moving bars. */
 function Equalizer({ dark = false }: { dark?: boolean }) {
-  return dark ? <Icon name="heartFill" size={16} className="animate-beat text-white" aria-label="Now playing" role="img" /> : <PulseHeart size={16} />;
+  return (
+    <span className="flex h-4 items-end gap-0.5" aria-label="Now playing">
+      {[0, 0.2, 0.4].map((d) => (
+        <span key={d} className={`w-1 origin-bottom animate-eq rounded-sm ${dark ? 'bg-ink' : 'bg-dyn'}`} style={{ height: '100%', animationDelay: `${d}s` }} />
+      ))}
+    </span>
+  );
 }
 
 /**

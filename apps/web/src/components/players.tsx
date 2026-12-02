@@ -388,7 +388,7 @@ export function FullPlayer() {
         </button>
         <div className="min-w-0 text-center">
           <p className="flex items-center justify-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.3em] text-white/60">
-            <PulseHeart size={12} playing={isPlaying} /> {isPlaying ? 'Now pulsing' : 'Paused'}
+            <PulseHeart size={12} playing={isPlaying} /> {isPlaying ? 'Now playing' : 'Paused'}
           </p>
           <p className="text-xs font-semibold text-white/80">{current.live ? 'Live radio' : current.video ? 'YouTube' : providerName(current.provider)}</p>
         </div>

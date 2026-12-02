@@ -10,9 +10,9 @@ export function DownloadView({ apk }: { apk: { url: string; sizeMb: number | nul
 
   return (
     <div className="mx-auto max-w-4xl">
-      <header className="relative mb-8 overflow-hidden rounded-3xl bg-gradient-to-br from-[#2a2110] via-coal to-ink p-6 text-center ring-1 ring-pulse/25 md:p-12">
+      <header className="relative mb-8 overflow-hidden rounded-3xl bg-gradient-to-br from-[#1a0303] via-coal to-ink p-6 text-center ring-1 ring-pulse/25 md:p-12">
         <div className="hero-blob -left-10 -top-20 h-64 w-64 bg-pulse/40" aria-hidden="true" />
-        <div className="hero-blob -bottom-24 right-0 h-72 w-72 bg-[#7a1f3d]/50 [animation-delay:-5s]" aria-hidden="true" />
+        <div className="hero-blob -bottom-24 right-0 h-72 w-72 bg-white/10 [animation-delay:-5s]" aria-hidden="true" />
         <div className="stagger relative z-10 flex flex-col items-center">
           <LogoMark size={96} className="animate-float" />
           <h1 className="mt-5 text-3xl font-extrabold text-white md:text-5xl">

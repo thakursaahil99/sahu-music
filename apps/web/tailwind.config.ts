@@ -9,12 +9,13 @@ const config: Config = {
         xs: '420px',
       },
       colors: {
-        ink: '#0A0609',
-        coal: { DEFAULT: '#150D12', light: '#1F131A', line: '#35202B' },
-        // brand "pulse": the red of a heartbeat
-        pulse: { DEFAULT: '#FF3B5C', soft: '#FF8FA3', deep: '#D91E48' },
-        rose: { DEFAULT: '#FF5FA8', soft: '#FF9CCB' },
-        muted: '#AE9FA7',
+        ink: '#000000',
+        coal: { DEFAULT: '#0B0B0B', light: '#161616', line: '#262626' },
+        // brand: one red on black and white (design 20, "Pure Mono"); the class name `pulse` is kept so every screen picks it up
+        pulse: { DEFAULT: '#FF2D2D', soft: '#FF7A7A', deep: '#C81E1E' },
+        gold: { DEFAULT: '#FF2D2D', soft: '#FF7A7A', deep: '#C81E1E' },
+        rose: { DEFAULT: '#FF5A5A', soft: '#FF9A9A' },
+        muted: '#8A8A8A',
         /** The colour of the song that is playing (falls back to the brand pulse). See globals.css. */
         dyn: 'rgb(var(--dyn-r) var(--dyn-g) var(--dyn-b) / <alpha-value>)',
       },

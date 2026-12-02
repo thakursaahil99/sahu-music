@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from 'next';
-import { Sora, Manrope } from 'next/font/google';
+import { Inter, Inter_Tight } from 'next/font/google';
 import type { ReactNode } from 'react';
 import { Providers } from '@/components/Providers';
 import { Shell } from '@/components/Shell';
@@ -8,9 +8,9 @@ import { env } from '@/lib/config';
 import './globals.css';
 
 /** Self-hosted at build time by next/font (no request to Google from the visitor's browser). */
-const sans = Manrope({ subsets: ['latin'], display: 'swap', variable: '--font-sans' });
+const sans = Inter({ subsets: ['latin'], display: 'swap', variable: '--font-sans' });
 /** Headings. */
-const display = Sora({ subsets: ['latin'], display: 'swap', variable: '--font-display', weight: ['600', '700', '800'] });
+const display = Inter_Tight({ subsets: ['latin'], display: 'swap', variable: '--font-display', weight: ['600', '700', '800'] });
 
 const siteUrl = env.siteUrl;
 
@@ -39,7 +39,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: '#0A0609',
+  themeColor: '#000000',
   width: 'device-width',
   initialScale: 1,
   viewportFit: 'cover',

@@ -4,7 +4,6 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useAuth } from '@/lib/auth';
-import { useSongColor } from '@/lib/color';
 import { useOnline } from '@/lib/hooks';
 import { music } from '@/lib/music';
 import { usePlayer } from '@/lib/player';
@@ -59,7 +58,7 @@ function NowPulse() {
   return (
     <button type="button" onClick={() => setFullOpen(true)} className="surface surface-hover block w-full rounded-2xl p-3 text-left" aria-label={`Now playing: ${current.title}. Open full player`}>
       <span className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.2em] text-dyn">
-        <PulseHeart size={13} playing={isPlaying} /> {isPlaying ? 'Now pulsing' : 'Paused'}
+        <PulseHeart size={13} playing={isPlaying} /> {isPlaying ? 'Now playing' : 'Paused'}
       </span>
       <span className="mt-1.5 block truncate text-sm font-bold text-white">{current.title}</span>
       <span className="block truncate text-xs text-white/55">{current.artist}</span>
@@ -75,7 +74,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const online = useOnline();
   const demo = useDemoMode();
   const mainRef = useRef<HTMLElement>(null);
-  useSongColor(current?.artwork);
+  // one brand red everywhere (design 20): the song cover no longer tints the app
 
   useEffect(() => {
     mainRef.current?.scrollTo({ top: 0 });
@@ -96,7 +95,7 @@ export function Shell({ children }: { children: ReactNode }) {
         {/* Tablet: slim icon rail */}
         <aside className="hidden w-[78px] shrink-0 flex-col items-center gap-1 overflow-y-auto border-r border-white/[0.06] bg-black/30 py-4 md:flex lg:hidden" aria-label="Sidebar">
           <Link href="/" aria-label="SAHU MUSIC home" className="mb-4 transition hover:opacity-90">
-            <LogoMark size={42} />
+            <LogoMark size={48} />
           </Link>
           <nav className="flex flex-col items-center gap-1.5" aria-label="Main">
             {NAV.map((n) => (
@@ -123,7 +122,7 @@ export function Shell({ children }: { children: ReactNode }) {
             <Link href="/settings" className="icon-btn text-white/60 hover:text-white" aria-label="Settings">
               <Icon name="settings" size={20} />
             </Link>
-            <Link href={accountHref} aria-label={accountLabel} className="mt-1 flex h-10 w-10 items-center justify-center rounded-full bg-gradient-to-br from-pulse-soft via-pulse to-[#C2185B] text-sm font-extrabold text-white">
+            <Link href={accountHref} aria-label={accountLabel} className="mt-1 flex h-10 w-10 items-center justify-center rounded-full bg-gradient-to-br from-pulse-soft via-pulse to-[#C81E1E] text-sm font-extrabold text-white">
               {initial}
             </Link>
           </div>
@@ -167,7 +166,7 @@ export function Shell({ children }: { children: ReactNode }) {
           </div>
           <div className="mt-auto space-y-3 pt-6">
             <NowPulse />
-            <Link href="/download" className="sheen block rounded-2xl bg-gradient-to-br from-pulse/25 via-[#C2185B]/15 to-rose/15 p-4 ring-1 ring-pulse/25 transition hover:ring-pulse/50">
+            <Link href="/download" className="sheen block rounded-2xl bg-gradient-to-br from-pulse/25 via-[#C81E1E]/15 to-rose/15 p-4 ring-1 ring-pulse/25 transition hover:ring-pulse/50">
               <span className="flex items-center gap-2 text-sm font-bold text-white">
                 <Icon name="download" size={18} className="text-pulse" /> Android app
               </span>
@@ -175,7 +174,7 @@ export function Shell({ children }: { children: ReactNode }) {
             </Link>
             <InstallButton className="w-full" />
             <Link href={accountHref} className="surface surface-hover flex items-center gap-3 rounded-2xl px-3 py-2.5 text-sm font-semibold text-white">
-              <span className="flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-br from-pulse-soft via-pulse to-[#C2185B] font-extrabold text-white">{initial}</span>
+              <span className="flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-br from-pulse-soft via-pulse to-[#C81E1E] font-extrabold text-white">{initial}</span>
               <span className="truncate">{accountLabel}</span>
             </Link>
           </div>
@@ -200,7 +199,7 @@ export function Shell({ children }: { children: ReactNode }) {
               <Link href="/settings" className="icon-btn text-white/80" aria-label="Settings">
                 <Icon name="settings" size={20} />
               </Link>
-              <Link href={accountHref} aria-label={user ? 'Profile' : 'Log in'} className="ml-1 flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-br from-pulse-soft via-pulse to-[#C2185B] text-xs font-extrabold text-white">
+              <Link href={accountHref} aria-label={user ? 'Profile' : 'Log in'} className="ml-1 flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-br from-pulse-soft via-pulse to-[#C81E1E] text-xs font-extrabold text-white">
                 {initial}
               </Link>
             </div>

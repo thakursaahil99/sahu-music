@@ -15,7 +15,7 @@ export function PageHeader({ eyebrow, title, subtitle, icon, children }: { eyebr
     <header className="mb-8 flex flex-wrap items-end justify-between gap-4 animate-fade-up">
       <div className="flex min-w-0 items-center gap-4">
         {icon && (
-          <span className="hidden h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-pulse-soft via-pulse to-[#C2185B] text-white shadow-glow sm:flex" aria-hidden="true">
+          <span className="hidden h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-pulse-soft via-pulse to-[#C81E1E] text-white shadow-glow sm:flex" aria-hidden="true">
             <Icon name={icon} size={26} />
           </span>
         )}
@@ -56,10 +56,9 @@ export function Section({ title, subtitle, href, children }: { title: string; su
       <div className="mb-3.5 flex items-end justify-between gap-4">
         <div className="min-w-0">
           <h2 className="flex items-center gap-2.5 text-[1.3rem] font-bold leading-tight text-white md:text-[1.7rem]">
-            <span className="ecg-mark" aria-hidden="true" />
             {title}
           </h2>
-          {subtitle && <p className="mt-0.5 truncate pl-[2.525rem] text-[13px] text-white/50 md:text-sm">{subtitle}</p>}
+          {subtitle && <p className="mt-0.5 truncate text-[13px] text-white/50 md:text-sm">{subtitle}</p>}
         </div>
         {href && (
           <Link href={href} className="inline-flex shrink-0 items-center gap-0.5 rounded-full px-2 py-1 text-[13px] font-bold text-white/55 transition hover:text-white">

@@ -27,7 +27,8 @@
     "db:migrate": "node scripts/db-migrate.mjs",
     "serve": "node scripts/dev-server.mjs",
     "test:backend": "node scripts/backend-test.mjs",
-    "typecheck:api": "tsc -p api/tsconfig.json"
+    "typecheck:api": "tsc -p api/tsconfig.json",
+    "creator-photo": "node scripts/creator-photo.mjs"
   },
   "devDependencies": {
     "sharp": "^0.33.5",
