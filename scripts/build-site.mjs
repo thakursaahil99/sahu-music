@@ -41,12 +41,16 @@ const siteUrl =
   (process.env.NEXT_PUBLIC_SITE_URL || '').trim().replace(/^﻿/, '').replace(/\/$/, '') ||
   (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : 'https://sahu-music.vercel.app');
 const apkUrl = (process.env.NEXT_PUBLIC_APK_URL || '').trim();
+// The published APK is the arm64-v8a split (scripts/build-apk.mjs), whose Android version code,
+// and so the build number the installed app reports, is 2000 + build. Apps up to 1.2.0 compare
+// the raw numbers, so the file carries that same code; newer apps ignore the 2000 either way.
+const ARM64_VERSION_OFFSET = 2000;
 writeFileSync(
   join(root, 'apps', 'web', 'out', 'app-version.json'),
   JSON.stringify({
     android: {
       version: appVersion,
-      build: Number(appBuild),
+      build: ARM64_VERSION_OFFSET + Number(appBuild),
       // the download page always offers the current APK (or explains where to get it)
       url: /^https:\/\//.test(apkUrl) ? apkUrl : `${siteUrl.startsWith('https://') ? siteUrl : 'https://sahu-music.vercel.app'}/download/`,
       notes: '',

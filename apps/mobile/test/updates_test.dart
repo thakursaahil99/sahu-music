@@ -18,6 +18,18 @@ void main() {
     expect(parseUpdate(site, 9), isNull);
   });
 
+  test('split-per-abi version codes (arm64 = 2000 + build) compare by build', () {
+    const arm64Site = {
+      'android': {'version': '1.2.0', 'build': 2003, 'url': 'https://a.example/'},
+    };
+    expect(parseUpdate(arm64Site, 2001)?.version, '1.2.0'); // 1.0.0 arm64 install
+    expect(parseUpdate(arm64Site, 2), isNotNull);
+    expect(parseUpdate(arm64Site, 2003), isNull);
+    expect(parseUpdate(arm64Site, 1003), isNull); // same build, 32-bit APK
+    expect(parseUpdate(site, 2002), isNotNull); // website says 3, phone says 2002
+    expect(parseUpdate(site, 2003), isNull);
+  });
+
   test('broken or unsafe data is ignored', () {
     expect(parseUpdate({}, 1), isNull);
     expect(parseUpdate({'android': 'x'}, 1), isNull);

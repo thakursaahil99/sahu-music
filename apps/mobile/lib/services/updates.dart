@@ -21,12 +21,17 @@ class AppUpdate {
 /// The website publishes /app-version.json on every deploy (built from apps/mobile/pubspec.yaml):
 ///   {"android": {"version": "1.0.1", "build": 2, "url": "https://…/download/", "notes": "…"}}
 /// Returns the update when that build is newer than [currentBuild].
+///
+/// APKs built with --split-per-abi carry 1000 × (ABI number) + build as their Android version
+/// code (arm64: 2000 + build), and that is what the phone reports as the build number. Both
+/// sides are compared without that ABI part, so "2003" from the phone and "3" or "2003" from the
+/// website are the same build.
 AppUpdate? parseUpdate(Map<String, dynamic> json, int currentBuild) {
   final a = json['android'];
   if (a is! Map) return null;
   final build = a['build'] is num ? (a['build'] as num).toInt() : int.tryParse('${a['build']}') ?? 0;
   final url = '${a['url'] ?? ''}';
-  if (build <= currentBuild || !url.startsWith('https://')) return null;
+  if (build % 1000 <= currentBuild % 1000 || !url.startsWith('https://')) return null;
   return AppUpdate(version: '${a['version'] ?? build}', build: build, url: url, notes: '${a['notes'] ?? ''}');
 }
 
