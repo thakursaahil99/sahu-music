@@ -1,28 +1,14 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { providerName, trackKey, type Track } from '@sahu/models';
-import { formatDuration } from '@sahu/shared';
 import { usePlayer, useProgress } from '@/lib/player';
 import { Artwork } from './Artwork';
+import { DjWave } from './DjWave';
 import { Icon } from './icons';
 import { BeatFrame, EcgLine, PulseHeart } from './Heartbeat';
 import { FavoriteButton, TrackMenu, TrackRow, youtubeAppUrl, youtubeSearchUrl } from './tracks';
-
-/** A song-shaped row of bar heights (%), the same every time for the same track. */
-function waveShape(seed: string, n: number): number[] {
-  let h = 2166136261;
-  for (let i = 0; i < seed.length; i++) h = Math.imul(h ^ seed.charCodeAt(i), 16777619) >>> 0;
-  const out: number[] = [];
-  for (let i = 0; i < n; i++) {
-    h = (Math.imul(h, 1103515245) + 12345) >>> 0;
-    const r = (h >>> 8) / 16777216;
-    const envelope = 0.5 + 0.5 * Math.sin((Math.PI * (i + 0.5)) / n);
-    out.push(Math.round((0.28 + 0.72 * r) * (0.45 + 0.55 * envelope) * 100));
-  }
-  return out;
-}
 
 function LiveLine({ className = '' }: { className?: string }) {
   return (
@@ -32,53 +18,11 @@ function LiveLine({ className = '' }: { className?: string }) {
   );
 }
 
-/**
- * The seek bar: a waveform whose played part lights up in the song's colour. The drawing is
- * decoration; an invisible native slider on top does the work (keyboard, screen readers, touch).
- */
-function WaveSeek({ bars = 56, height = 'h-8', showTimes = true }: { bars?: number; height?: string; showTimes?: boolean }) {
-  const { seek, current } = usePlayer();
-  const { position, duration } = useProgress();
-  const [drag, setDrag] = useState<number | null>(null);
-  const shape = useMemo(() => waveShape(current ? trackKey(current) : 'sahu', bars), [current, bars]);
+/** The seek line: a DJ-style waveform (see DjWave). Live radio has no length, so it shows "Live radio". */
+function WaveSeek({ variant = 'deck' }: { variant?: 'deck' | 'bar' }) {
+  const { current } = usePlayer();
   if (current?.live) return <LiveLine />;
-  const total = duration || current?.duration || 0;
-  const value = drag ?? Math.min(position, total || position);
-  const pct = total > 0 ? Math.min(100, (value / total) * 100) : 0;
-  const commit = () => {
-    if (drag !== null) seek(drag);
-    setDrag(null);
-  };
-  const drawing = shape.map((h, i) => <span key={i} style={{ height: `${h}%` }} />);
-  return (
-    <div className="flex w-full items-center gap-3">
-      {showTimes && <span className="w-10 shrink-0 text-right text-[11px] font-medium tabular-nums text-white/60">{formatDuration(value)}</span>}
-      <div className={`wave-wrap relative min-w-0 flex-1 ${height}`}>
-        <div className="wave" aria-hidden="true">
-          {drawing}
-        </div>
-        <div className="wave wave-played" style={{ clipPath: `inset(0 ${100 - pct}% 0 0)` }} aria-hidden="true">
-          {drawing}
-        </div>
-        <input
-          type="range"
-          min={0}
-          max={total || 0}
-          step={1}
-          value={value}
-          disabled={!total}
-          aria-label="Seek"
-          aria-valuetext={`${formatDuration(value)} of ${formatDuration(total)}`}
-          onChange={(e) => setDrag(Number(e.target.value))}
-          onPointerUp={commit}
-          onKeyUp={commit}
-          onTouchEnd={commit}
-          className="wave-input"
-        />
-      </div>
-      {showTimes && <span className="w-10 shrink-0 text-[11px] font-medium tabular-nums text-white/60">{formatDuration(total)}</span>}
-    </div>
-  );
+  return <DjWave variant={variant} />;
 }
 
 /** The glowing "now playing" line along the top edge of the player. */
@@ -216,7 +160,7 @@ export function MiniPlayer() {
 
           <div className="flex min-w-0 flex-col items-center gap-0.5">
             <Transport />
-            <WaveSeek bars={64} height="h-7" />
+            <WaveSeek variant="bar" />
           </div>
 
           <div className="flex items-center justify-end gap-1">
@@ -435,7 +379,7 @@ export function FullPlayer() {
             </div>
           )}
           <div className="mt-3 w-full max-w-xl">
-            <WaveSeek bars={52} height="h-12" />
+            <WaveSeek variant="deck" />
           </div>
           <div className="mt-4 w-full max-w-xl">
             <Transport big />
