@@ -14,6 +14,8 @@ const display = Inter_Tight({ subsets: ['latin'], display: 'swap', variable: '--
 
 const siteUrl = env.siteUrl;
 
+const HEAL_SCRIPT = `(function(){var K='sahu-heal';function heal(u){var seen='';try{seen=sessionStorage.getItem(K)||''}catch(_){}if(!u||u.indexOf('/_next/static/')<0||seen.indexOf(u)>=0||seen.split(' ').length>3)return;try{sessionStorage.setItem(K,seen+' '+u)}catch(_){}fetch(u,{cache:'reload'}).then(function(r){if(r.ok)location.reload()},function(){})}addEventListener('error',function(e){var el=e.target;if(el&&(el.tagName==='LINK'||el.tagName==='SCRIPT'))heal(el.href||el.src)},true);addEventListener('load',function(){var es=performance.getEntriesByType('resource');for(var i=0;i<es.length;i++){if(es[i].responseStatus>=400)heal(es[i].name)}})})();`;
+
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
   title: { default: 'SAHU MUSIC – Har Gaana, Ek Jagah.', template: '%s · SAHU MUSIC' },
@@ -51,6 +53,10 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   return (
     <html lang="en" className={`${sans.variable} ${display.variable}`}>
       <head>
+        {/* Self-heal: if a build file (CSS/JS under /_next/static/) fails to load, a browser can keep a cached
+            "404" for it for a long time and the page stays unstyled. Fetch the file again past the cache (which
+            replaces the bad entry) and reload, at most 3 times per visit. Runs before any of those files are requested. */}
+        <script dangerouslySetInnerHTML={{ __html: HEAL_SCRIPT }} />
         {/* Open the connections to the music servers while the page is still loading, so the
             first search answers and the first song starts sooner. */}
         <link rel="preconnect" href="https://api.audius.co" crossOrigin="anonymous" />

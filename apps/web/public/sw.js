@@ -79,7 +79,12 @@ async function cacheFirst(request, cacheName, max) {
   const cache = await caches.open(cacheName);
   const hit = await cache.match(request);
   if (hit) return hit;
-  const res = await fetch(request);
+  let res = await fetch(request);
+  // A build file that fails may only be a stale "not found" kept by the browser (right after a deploy):
+  // ask again, past the browser's cache, before giving up.
+  if (!res.ok && res.type !== 'opaque' && new URL(request.url).origin === self.location.origin) {
+    res = await fetch(request.url, { cache: 'reload' }).catch(() => res);
+  }
   // opaque (no-cors) image responses are fine to cache for <img> use
   if (res.ok || res.type === 'opaque') {
     cache.put(request, res.clone()).then(() => trim(cacheName, max)).catch(() => undefined);
