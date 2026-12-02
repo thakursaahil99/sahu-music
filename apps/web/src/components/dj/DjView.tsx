@@ -178,11 +178,13 @@ export function DjView() {
     if (!next?.track) return setNotice(`Auto mix: load a song on deck ${to} first.`);
     setAutoMix(true);
     next.seek(next.cue);
-    try {
-      await next.play();
-    } catch {
+    next.play().catch(() => undefined); // may switch to a mirror server and carry on by itself
+    // crossfade once the next song is really playing (a slow audio server can take a few seconds)
+    const waitStart = performance.now();
+    while (!next.playing && performance.now() - waitStart < 15_000) await new Promise((r) => setTimeout(r, 200));
+    if (!next.playing) {
       setAutoMix(false);
-      return;
+      return setNotice(`Auto mix: deck ${to} could not start. Try another song.`);
     }
     const start = xfadeRef.current;
     const end = to === 'B' ? 1 : 0;
