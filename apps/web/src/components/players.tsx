@@ -6,6 +6,7 @@ import { providerName, trackKey, type Track } from '@sahu/models';
 import { usePlayer, useProgress } from '@/lib/player';
 import { Artwork } from './Artwork';
 import { DjWave } from './DjWave';
+import { JogDisk } from './JogDisk';
 import { Icon } from './icons';
 import { BeatFrame, EcgLine, PulseHeart } from './Heartbeat';
 import { FavoriteButton, TrackMenu, TrackRow, youtubeAppUrl, youtubeSearchUrl } from './tracks';
@@ -160,7 +161,12 @@ export function MiniPlayer() {
 
           <div className="flex min-w-0 flex-col items-center gap-0.5">
             <Transport />
-            <WaveSeek variant="bar" />
+            <div className="flex w-full items-center gap-2">
+              <JogDisk size="sm" />
+              <div className="min-w-0 flex-1">
+                <WaveSeek variant="bar" />
+              </div>
+            </div>
           </div>
 
           <div className="flex items-center justify-end gap-1">
@@ -380,6 +386,9 @@ export function FullPlayer() {
           )}
           <div className="mt-3 w-full max-w-xl">
             <WaveSeek variant="deck" />
+          </div>
+          <div className="mt-4 w-full max-w-xl">
+            <JogDisk />
           </div>
           <div className="mt-4 w-full max-w-xl">
             <Transport big />
