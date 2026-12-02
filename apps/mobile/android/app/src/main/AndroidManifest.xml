@@ -10,10 +10,13 @@
         android:label="SAHU MUSIC"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
-        <!-- audio_service requires its own activity class so the notification can reopen the app -->
+        <!-- MainActivity extends audio_service's activity (so the notification can reopen the app)
+             and adds picture-in-picture for YouTube songs; see MainActivity.kt -->
         <activity
-            android:name="com.ryanheise.audioservice.AudioServiceActivity"
+            android:name=".MainActivity"
             android:exported="true"
+            android:supportsPictureInPicture="true"
+            android:resizeableActivity="true"
             android:launchMode="singleTop"
             android:taskAffinity=""
             android:theme="@style/LaunchTheme"

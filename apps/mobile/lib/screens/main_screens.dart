@@ -1,10 +1,12 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../config.dart';
 import '../models.dart';
+import '../services/system.dart';
 import '../services/updates.dart';
 import '../state/app_state.dart';
 import '../theme.dart';
@@ -560,6 +562,7 @@ class SettingsScreen extends ConsumerWidget {
           value: s.autoplayNext,
           onChanged: notifier.setAutoplayNext,
         ),
+        if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) const _BackgroundPlayTile(),
         header('Advertising'),
         SwitchListTile(
           activeThumbColor: Brand.gold,
@@ -605,6 +608,61 @@ class SettingsScreen extends ConsumerWidget {
           ),
         ),
       ]),
+    );
+  }
+}
+
+/// Settings › Playback: whether Android may stop the app in the background. Many phones (Xiaomi,
+/// Vivo, Oppo, Realme…) cut music off a few minutes after the screen goes dark unless SAHU MUSIC
+/// is left out of battery optimisation. Checks again when the listener comes back from the setting.
+class _BackgroundPlayTile extends StatefulWidget {
+  const _BackgroundPlayTile();
+  @override
+  State<_BackgroundPlayTile> createState() => _BackgroundPlayTileState();
+}
+
+class _BackgroundPlayTileState extends State<_BackgroundPlayTile> with WidgetsBindingObserver {
+  bool? _free;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _check();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _check();
+  }
+
+  Future<void> _check() async {
+    final free = await SystemBridge.batteryUnrestricted();
+    if (mounted) setState(() => _free = free);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final free = _free;
+    return ListTile(
+      leading: Icon(free == false ? Icons.battery_alert_rounded : Icons.battery_full_rounded, color: free == false ? const Color(0xFFFCA5A5) : Brand.gold),
+      title: const Text('Keep playing with the screen off'),
+      subtitle: Text(
+        free == null
+            ? 'Checking…'
+            : free
+                ? 'On. Songs keep playing in the background and with the screen off.'
+                : 'Your phone may stop songs in the background to save battery. Tap, find SAHU MUSIC and choose “Don’t optimise” (or “No restrictions”).',
+        style: const TextStyle(color: Brand.muted),
+      ),
+      trailing: const Icon(Icons.chevron_right_rounded),
+      onTap: SystemBridge.openBatterySettings,
     );
   }
 }
