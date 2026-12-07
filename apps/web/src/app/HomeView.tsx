@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { trackKey, type Collection, type Track } from '@sahu/models';
 import { ERAS, getCategory, LANGUAGES } from '@sahu/shared';
@@ -184,6 +185,38 @@ function MoodChips() {
   );
 }
 
+/**
+ * Opens the category pages in the background as soon as the home page is up, so a tap on a decade,
+ * language or mood shows its songs at once instead of waiting for the page to download. Skipped
+ * when the listener has asked their phone to save data.
+ */
+function PrefetchCategories() {
+  const router = useRouter();
+  useEffect(() => {
+    const conn = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
+    if (conn?.saveData) return;
+    // the decades and languages are small (about 20 KB each): all at once, at the first moment.
+    // The moods follow one by one.
+    const first = [...ERAS, ...LANGUAGES].map((c) => c.slug);
+    let i = 0;
+    let timer: ReturnType<typeof setTimeout>;
+    const next = () => {
+      if (i >= MOODS.length) return;
+      router.prefetch(`/genre/${MOODS[i++]}`);
+      timer = setTimeout(next, 150);
+    };
+    const start = setTimeout(() => {
+      first.forEach((slug) => router.prefetch(`/genre/${slug}`));
+      timer = setTimeout(next, 300);
+    }, 100);
+    return () => {
+      clearTimeout(start);
+      clearTimeout(timer);
+    };
+  }, [router]);
+  return null;
+}
+
 /** Hindi film songs by decade, 1930s to today. */
 function DecadeChips() {
   return (
@@ -222,6 +255,7 @@ export function HomeView({ snapshot }: { snapshot: HomeSnapshot | null }) {
 
   return (
     <>
+      <PrefetchCategories />
       <Hero hits={trending.data} loading={trending.loading} />
       <LanguagePicker />
       <MoodChips />

@@ -79,10 +79,24 @@ export function scoreSearch(query: string, t: Track): SearchScore {
 
 /** Best matches first; unrelated fuzzy results are removed when real matches exist. */
 export function rankSearch(query: string, tracks: Track[]): Track[] {
-  const scored = tracks.map((track, i) => ({ track, i, ...scoreSearch(query, track) }));
+  const scored = tracks.map((track, i) => ({ track, i, tier: titleTier(query, track), ...scoreSearch(query, track) }));
   const best = Math.max(0, ...scored.map((s) => s.matched));
   const keep = best >= 1 ? scored.filter((s) => s.matched >= 0.5) : best > 0 ? scored.filter((s) => s.matched > 0) : scored;
-  return keep.sort((a, b) => b.score - a.score || a.i - b.i).map((s) => s.track);
+  // titles that START with what was typed come first, then titles that contain it as words, then the rest;
+  // inside each group the best score (official, popular, Hindi) leads
+  return keep.sort((a, b) => b.tier - a.tier || b.score - a.score || a.i - b.i).map((s) => s.track);
+}
+
+/**
+ * 3 = the title starts with what was typed (the last word may be half typed: "kesar" finds "Kesariya"),
+ * 2 = the typed words appear together inside the title, 1 = anything else.
+ */
+export function titleTier(query: string, t: Track): number {
+  const q = normalizeText(query);
+  if (!q || (t.duration > 0 && t.duration < 45)) return 1; // a ringtone-length clip never leads
+  const title = normalizeText(t.title);
+  if (title === q || title.startsWith(q)) return 3;
+  return ` ${title} `.includes(` ${q} `) ? 2 : 1;
 }
 
 /** Hindi / Indian tracks first, otherwise keeping the provider's order (used for charts). */

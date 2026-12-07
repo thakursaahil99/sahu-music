@@ -61,6 +61,21 @@ describe('search ranking', () => {
     expect(titles(hindiFirst([t('House Track'), t('Haryanvi Beat')]))).toEqual(['Haryanvi Beat', 'House Track']);
   });
 
+  it('puts songs that start with what was typed before songs that only contain it', () => {
+    const found = [
+      t('Arijit Singh - Tum Hi Ho', { playCount: 900_000_000, official: true }),
+      t('Meri Aashiqui Ab Tum Hi Ho', { playCount: 500_000_000, official: true }),
+      t('Tum Hi Ho (Lyrics)', { playCount: 1_000 }),
+      t('Tum Hi Aana', { playCount: 50_000_000 }),
+    ];
+    expect(titles(rankSearch('tum hi', found)).slice(0, 2).sort()).toEqual(['Tum Hi Aana', 'Tum Hi Ho (Lyrics)']);
+  });
+
+  it('finds a title from half a typed word, and never leads with a ringtone-length clip', () => {
+    const found = [t('Teri Kesariya', { playCount: 9_000_000 }), t('Kesariya', { duration: 30, playCount: 99_000_000 }), t('Kesariya Tera Ishq Hai Piya', { playCount: 100 })];
+    expect(titles(rankSearch('kesar', found))[0]).toBe('Kesariya Tera Ishq Hai Piya');
+  });
+
   it('normalises punctuation and doubled letters', () => {
     expect(normalizeText('Lag_Jaa-Gale!!')).toBe('lag ja gale');
   });

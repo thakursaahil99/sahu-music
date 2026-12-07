@@ -52,6 +52,8 @@ function Results({ query }: { query: string }) {
     trackKey,
     [query],
     50,
+    null,
+    20, // "Load more" keeps asking for the next page until it has found at least 20 new songs
   );
   // Artists and playlists wait until typing has paused a little longer, which leaves the request budget to the songs.
   const settled = useDebounced(query, 350);

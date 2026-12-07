@@ -28,6 +28,23 @@ export interface Catalogue {
 /** Same as the genre page's page size, so "Load more" continues where the built page ends. */
 export const ROW_SIZE = 20;
 
+/** A built category row shorter than this is topped up from the live site's last build. */
+const MIN_BUILT_ROW = 12;
+
+/** The catalogue the live site serves now (the previous deploy's), or null. */
+async function lastLiveCatalogue(): Promise<Catalogue | null> {
+  const site = /^https:\/\/(?!localhost)/.test(env.siteUrl) ? env.siteUrl : 'https://sahu-music.vercel.app';
+  try {
+    const res = await fetch(`${site.replace(/\/$/, '')}/catalogue.json`, { next: { revalidate: 300 } });
+    if (!res.ok) return null;
+    const c = (await res.json()) as Catalogue;
+    return c && typeof c === 'object' && c.rows && typeof c.rows === 'object' ? c : null;
+  } catch (e) {
+    console.warn('[catalogue] the live site\'s last catalogue could not be read:', e instanceof Error ? e.message : e);
+    return null;
+  }
+}
+
 function within<T>(work: Promise<T>, ms: number): Promise<T | null> {
   return new Promise((resolve) => {
     const timer = setTimeout(() => resolve(null), ms);
@@ -77,6 +94,23 @@ async function build(): Promise<Catalogue | null> {
         if (tracks?.length) rows[c.slug] = tracks;
       }),
     );
+  }
+
+  // A music server that is slow or over its limit during this build must not leave a page empty:
+  // an empty or very short row would make that page load its songs in the browser (2-3 s) instead
+  // of showing them at once. Such a row takes the songs the live site already shows.
+  const weak = todo.filter((c) => (rows[c.slug]?.length ?? 0) < MIN_BUILT_ROW);
+  if (weak.length > 0) {
+    const before = await within(lastLiveCatalogue(), 20_000);
+    let filled = 0;
+    for (const c of weak) {
+      const old = before?.rows?.[c.slug];
+      if (old && old.length > (rows[c.slug]?.length ?? 0)) {
+        rows[c.slug] = old;
+        filled += 1;
+      }
+    }
+    console.log(`[catalogue] ${weak.length} short rows, ${before ? 'live site reached' : 'live site NOT reached'}, ${filled} filled from it`);
   }
 
   // Covers live on many volunteer-run servers; some are slow or down. Measure each server once

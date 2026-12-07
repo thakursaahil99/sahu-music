@@ -126,6 +126,11 @@ export function usePaged<T>(
    * Shown from the first paint; refreshed in the background once older than BUILT_FRESH_MS.
    */
   initial?: { at: number; items: T[] } | null,
+  /**
+   * "Load more" asks for the next page again (up to 3 pages in all) while fewer than this many new
+   * items came back, so one tap gives a useful number of songs even when most of a page is filtered out.
+   */
+  minFresh = 0,
 ): PagedState<T> {
   const built = initial?.items.length ? initial : null;
   const [items, setItems] = useState<T[]>(() => built?.items ?? []);
@@ -204,29 +209,43 @@ export function usePaged<T>(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [...deps, tick, pageSize]);
 
+  const itemsRef = useRef(items);
+  itemsRef.current = items;
   const loadMore = useCallback(() => {
     const run = runRef.current;
     setLoadingMore(true);
-    fetchRef.current(offsetRef.current, pageSize).then(
-      (page) => {
-        if (run !== runRef.current) return;
-        offsetRef.current += pageSize;
-        setItems((prev) => {
-          const seen = new Set(prev.map(keyRef.current));
-          const fresh = page.filter((x) => !seen.has(keyRef.current(x)));
-          if (fresh.length === 0) setHasMore(false);
-          return [...prev, ...fresh];
-        });
-        if (page.length === 0) setHasMore(false);
-        setLoadingMore(false);
-      },
-      () => {
-        if (run !== runRef.current) return;
-        setLoadingMore(false);
-        setHasMore(false);
-      },
-    );
-  }, [pageSize]);
+    void (async () => {
+      const seen = new Set(itemsRef.current.map(keyRef.current));
+      const fresh: T[] = [];
+      let ended = false;
+      try {
+        for (let n = 0; n < (minFresh > 0 ? 3 : 1); n++) {
+          const page = await fetchRef.current(offsetRef.current, pageSize);
+          if (run !== runRef.current) return;
+          offsetRef.current += pageSize;
+          if (page.length === 0) {
+            ended = true;
+            break;
+          }
+          for (const x of page) {
+            const k = keyRef.current(x);
+            if (!seen.has(k)) {
+              seen.add(k);
+              fresh.push(x);
+            }
+          }
+          if (fresh.length >= minFresh) break;
+        }
+      } catch {
+        ended = true;
+      }
+      if (run !== runRef.current) return;
+      if (fresh.length === 0) ended = true;
+      if (fresh.length > 0) setItems((prev) => [...prev, ...fresh]);
+      if (ended) setHasMore(false);
+      setLoadingMore(false);
+    })();
+  }, [pageSize, minFresh]);
 
   const reload = useCallback(() => setTick((t) => t + 1), []);
   return { items, loading, refining, loadingMore, error, hasMore, loadMore, reload };
