@@ -6,12 +6,16 @@ import { spawnSync } from 'node:child_process';
 import { cpSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { fetchApk } from './fetch-apk.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const run = (args) => {
   const r = spawnSync('npm', args, { cwd: root, stdio: 'inherit', shell: process.platform === 'win32' });
   if (r.status !== 0) process.exit(r.status ?? 1);
 };
+
+// the newest Android APK goes into the website before it is built (the download page reads it)
+const haveApk = await fetchApk();
 
 run(['run', 'build', '-w', '@sahu/web']);
 run(['run', 'build', '-w', '@sahu/admin']);
@@ -41,6 +45,7 @@ const siteUrl =
   (process.env.NEXT_PUBLIC_SITE_URL || '').trim().replace(/^﻿/, '').replace(/\/$/, '') ||
   (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : 'https://sahu-music.vercel.app');
 const apkUrl = (process.env.NEXT_PUBLIC_APK_URL || '').trim();
+const site = siteUrl.startsWith('https://') ? siteUrl : 'https://sahu-music.vercel.app';
 // The published APK is the arm64-v8a split (scripts/build-apk.mjs), whose Android version code,
 // and so the build number the installed app reports, is 2000 + build. Apps up to 1.2.0 compare
 // the raw numbers, so the file carries that same code; newer apps ignore the 2000 either way.
@@ -51,8 +56,12 @@ writeFileSync(
     android: {
       version: appVersion,
       build: ARM64_VERSION_OFFSET + Number(appBuild),
-      // the download page always offers the current APK (or explains where to get it)
-      url: /^https:\/\//.test(apkUrl) ? apkUrl : `${siteUrl.startsWith('https://') ? siteUrl : 'https://sahu-music.vercel.app'}/download/`,
+      // the APK on this website first; then the operator's link; else the download page explains
+      url: haveApk
+        ? `${site}/downloads/sahu-music.apk`
+        : /^https:\/\//.test(apkUrl)
+          ? apkUrl
+          : `${site}/download/`,
       notes: '',
     },
   }) + '\n',

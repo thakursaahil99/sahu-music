@@ -105,7 +105,7 @@ flutter run --dart-define=API_BASE_URL=https://sahu-music.vercel.app   # account
 
 Other defines: `YOUTUBE_API_KEY` (original film songs, played on their own video screen), `AUDIUS_APP_NAME`, `DEMO_MODE=true`, `ADS_ENABLED=true`, `ADMOB_BANNER_ANDROID`, `ADMOB_BANNER_IOS`.
 
-- **Android APK for the website's download page:** `npm run apk` builds the release APK and copies the arm64 build to `apps/web/public/downloads/sahu-music.apk`. Rebuild the website afterwards.
+- **Android APK for the website's download page:** `npm run apk` builds the release APK and copies the arm64 build to `apps/web/public/downloads/sahu-music.apk`. Publish it as a GitHub release (asset `sahu-music.apk`); every deploy then copies the newest release's APK into the website (`scripts/fetch-apk.mjs`), so everyone downloads it from the site itself at `/downloads/sahu-music.apk`.
 - **iOS:** needs a Mac with Xcode: `flutter build ipa`. Background audio is already enabled in `Info.plist`.
 - **Before publishing:** replace the debug signing config in `android/app/build.gradle.kts` with your own keystore, and replace Google's sample AdMob app ids in `AndroidManifest.xml` and `Info.plist` if you enable ads.
 
