@@ -11,6 +11,7 @@ import '../config.dart';
 import '../models.dart';
 import '../services/audio_handler.dart';
 import '../services/backend.dart';
+import '../services/catalogue.dart';
 import '../services/music_api.dart';
 import '../services/sources.dart';
 
@@ -65,6 +66,10 @@ Future<void> loadCatalogueRules(MusicService music) async {
     // offline – provider-level rights checks still apply
   }
 }
+
+/// The website's catalogue: the same rows and songs as the site (see services/catalogue.dart).
+final catalogueProvider = FutureProvider<Catalogue>(
+    (ref) => Catalogue.load(ref.watch(prefsProvider), filter: ref.watch(musicServiceProvider).filter));
 
 final demoModeProvider = StreamProvider<bool>((ref) async* {
   final flag = ref.watch(musicServiceProvider).demoMode;

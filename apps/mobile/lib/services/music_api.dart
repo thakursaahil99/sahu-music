@@ -434,6 +434,7 @@ class MusicService {
   bool isPlayable(Track t) => t.playable && !blocklist.contains(t.key);
 
   /// Playable, original songs in English, Hindi, Haryanvi or Pahadi (see filters.dart).
+  List<Track> filter(Iterable<Track> tracks) => _filter(tracks);
   List<Track> _filter(Iterable<Track> tracks) {
     final seen = <String>{};
     return tracks.where((t) => isPlayable(t) && isAllowedLanguage(t) && isOriginalSong(t) && seen.add(t.key)).toList();
@@ -525,8 +526,7 @@ class MusicService {
   Future<List<Track>> categoryTracks(Category c, {int limit = 20, int offset = 0}) async {
     if (c.youtubeChart) return offset > 0 ? [] : youtubeChart();
     if (c.radioTerms.isNotEmpty) return offset > 0 ? [] : radio(c.radioTerms);
-    if (c.trending) return trending(limit: limit, offset: offset);
-    if (c.genre != null) return trending(genre: c.genre, limit: limit, offset: offset);
+    if (c.queries.isEmpty) return [];
     final all = <Track>[];
     for (final q in c.queries) {
       try {

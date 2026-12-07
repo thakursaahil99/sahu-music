@@ -6,15 +6,17 @@ import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'config.dart';
+import 'models.dart';
 import 'screens/onboarding_auth.dart';
 import 'services/audio_handler.dart';
+import 'services/catalogue.dart';
 import 'state/app_state.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  SystemChrome.setSystemUIOverlayStyle(SystemUiOverlayStyle.light.copyWith(systemNavigationBarColor: const Color(0xFF0A0A0A)));
+  SystemChrome.setSystemUIOverlayStyle(SystemUiOverlayStyle.light.copyWith(systemNavigationBarColor: Colors.black));
 
   final prefs = await SharedPreferences.getInstance();
 
@@ -43,8 +45,14 @@ Future<void> main() async {
   handler
     ..canPlay = ((t) => music.isPlayable(t) && !t.video) // videos play in YouTube's own player screen
     ..onError = ((m) => toast(m, error: true))
-    ..onTrackStarted = (t) => container.read(libraryProvider.notifier).addHistory(t);
+    ..onTrackStarted = ((t) => container.read(libraryProvider.notifier).addHistory(t))
+    // when the queue ends, keep playing songs like the last one (website catalogue)
+    ..moreLikeThis = ((t, queue) {
+      final c = container.read(catalogueProvider).value;
+      return c == null ? const <Track>[] : similarTracks(t, c.pool, limit: 20, skip: queue);
+    });
   loadCatalogueRules(music);
+  container.read(catalogueProvider.future).ignore();
 
   runApp(UncontrolledProviderScope(container: container, child: const SahuMusicApp()));
 }

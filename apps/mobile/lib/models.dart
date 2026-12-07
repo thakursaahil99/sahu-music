@@ -78,6 +78,9 @@ class Track {
     this.live = false,
     this.video = false,
     this.official = false,
+    this.language,
+    this.year,
+    this.album,
   });
 
   final String provider;
@@ -99,6 +102,10 @@ class Track {
   final bool video;
   /// From the label's or artist's own channel.
   final bool official;
+  /// Language code from the source (for example "hi", "en", "bgc"), when it says.
+  final String? language;
+  final int? year;
+  final String? album;
   final TrackRights rights;
 
   String get key => '$provider:$providerTrackId';
@@ -123,6 +130,9 @@ class Track {
         live: j['live'] == true,
         video: j['video'] == true,
         official: j['official'] == true,
+        language: j['language'] is String ? j['language'] as String : null,
+        year: (j['year'] as num?)?.toInt(),
+        album: j['album'] is String ? j['album'] as String : null,
         rights: TrackRights.fromJson((j['rights'] as Map?)?.cast<String, dynamic>() ?? const {}),
       );
 
@@ -143,6 +153,9 @@ class Track {
         if (live) 'live': true,
         if (video) 'video': true,
         if (official) 'official': true,
+        if (language != null) 'language': language,
+        if (year != null) 'year': year,
+        if (album != null) 'album': album,
         'rights': rights.toJson(),
       };
 }
@@ -199,43 +212,90 @@ class UserPlaylist {
   Map<String, dynamic> toJson() => {'id': id, 'title': title, 'createdAt': createdAt, 'tracks': tracks.map((t) => t.toJson()).toList()};
 }
 
-/// How a SAHU MUSIC category is filled from provider APIs (never hard-coded songs).
+enum CategoryGroup { language, mood, era, radio, chart }
+
+/// A SAHU MUSIC category: the same list, names and colours as the website
+/// (packages/shared CATEGORIES). Its songs come from the website's catalogue (the original songs
+/// on YouTube, built with the site), then from the free sources' search for "Load more".
+/// Nothing is hard-coded.
 class Category {
-  const Category(this.slug, this.name, this.blurb, this.color,
-      {this.genre, this.queries = const [], this.trending = false, this.radioTerms = const [], this.youtubeChart = false});
+  const Category(this.slug, this.name, this.blurb, this.tint,
+      {required this.group, this.local, this.language, this.queries = const [], this.radioTerms = const [], this.youtubeChart = false});
   final String slug;
   final String name;
   final String blurb;
-  final int color;
-  final String? genre;
+  /// Two gradient stops for the tile.
+  final (int, int) tint;
+  final CategoryGroup group;
+  /// Name in Hindi, shown under the English name.
+  final String? local;
+  /// hindi | haryanvi | pahadi | english
+  final String? language;
+  /// Searches on the free sources (Audius, Internet Archive) for "Load more".
   final List<String> queries;
-  final bool trending;
   /// Live radio stations tagged with / named after these terms.
   final List<String> radioTerms;
-  /// YouTube's music chart for India (needs a YouTube key).
+  /// YouTube's music chart for India.
   final bool youtubeChart;
+
+  int get color => tint.$1;
 }
 
+/// English, Hindi, Pahadi and Haryanvi songs only, and only the original songs.
 const categories = <Category>[
-  Category('bollywood-top', 'Bollywood Top Songs', 'Original film songs trending in India, in YouTube’s official player', 0xFFB3122E, youtubeChart: true),
-  Category('bollywood-radio', 'Bollywood Radio', 'Live Bollywood stations playing full songs non-stop', 0xFF7A1F5A, radioTerms: ['bollywood', 'hindi']),
-  Category('retro-radio', 'Retro Hindi Radio', 'Live stations for 90s and golden-era Hindi songs', 0xFF5B3A12,
-      radioTerms: ['bollywood 90s', 'retro bollywood', 'purane', 'old hindi', 'kishore', 'rafi', 'lata', 'mukesh']),
-  Category('bhakti-radio', 'Bhakti Radio', 'Live bhajan and devotional stations', 0xFF8A5A0F, radioTerms: ['bhajan', 'devotional', 'hindu', 'bhakti']),
-  Category('hindi', 'Hindi', 'Hindi tracks from independent creators', 0xFF7A5A12, queries: ['hindi', 'hindi song']),
-  Category('bollywood', 'Bollywood', 'Bollywood-inspired originals shared by creators', 0xFF7A1F3D, queries: ['bollywood', 'bollywood remix']),
-  Category('punjabi', 'Punjabi', 'Punjabi beats and bhangra', 0xFF8A4B0F, queries: ['punjabi', 'bhangra']),
-  Category('haryanvi', 'Haryanvi', 'Haryanvi sounds', 0xFF2F5D2A, queries: ['haryanvi']),
-  Category('english', 'English', 'Pop from around the world', 0xFF1F3F7A, genre: 'Pop'),
-  Category('old-hindi', 'Old Hindi', 'Retro and classic Hindi flavours', 0xFF5B4636, queries: ['old hindi', 'old hindi songs']),
-  Category('90s-classics', '90s Classics', 'Tracks tagged with the 90s sound', 0xFF4A2B7A, queries: ['90s hindi', '90s']),
-  Category('2000s-hits', '2000s Hits', 'Tracks tagged with the 2000s sound', 0xFF0F5B6B, queries: ['2000s']),
-  Category('romantic', 'Romantic', 'Love songs', 0xFF8A1F4F, queries: ['romantic', 'love song']),
-  Category('sad', 'Sad', 'For the quiet hours', 0xFF2B3A55, queries: ['sad']),
-  Category('party', 'Party', 'Turn it up', 0xFF7A1F7A, queries: ['party']),
-  Category('devotional', 'Devotional', 'Bhajans, kirtan and spiritual music', 0xFF8A6A0F, genre: 'Devotional'),
-  Category('independent-artists', 'Independent Artists', 'Trending from independent artists', 0xFFA8842F, trending: true),
+  // the four languages
+  Category('hindi', 'Hindi', 'New and much-loved Hindi and Bollywood songs', (0xFFE11D48, 0xFF1A0710),
+      group: CategoryGroup.language, local: 'हिंदी', language: 'hindi', queries: ['hindi song', 'bollywood']),
+  Category('haryanvi', 'Haryanvi', 'Haryanvi hits, from Renuka Panwar to Masoom Sharma', (0xFF16A34A, 0xFF06140B),
+      group: CategoryGroup.language, local: 'हरियाणवी', language: 'haryanvi', queries: ['haryanvi']),
+  Category('pahadi', 'Pahadi', 'Garhwali, Kumaoni and Himachali songs from the hills', (0xFF0EA5E9, 0xFF04121B),
+      group: CategoryGroup.language, local: 'पहाड़ी', language: 'pahadi', queries: ['pahadi', 'garhwali', 'himachali']),
+  Category('english', 'English', 'The English songs everyone is playing', (0xFF6366F1, 0xFF0B0B1F),
+      group: CategoryGroup.language, local: 'इंग्लिश', language: 'english', queries: ['pop', 'english song']),
+  // charts
+  Category('bollywood-top', 'Trending in India', 'The most played songs in India right now', (0xFFF43F5E, 0xFF141414),
+      group: CategoryGroup.chart, language: 'hindi', youtubeChart: true),
+  // moods (Hindi)
+  Category('romantic', 'Romantic', 'Love songs', (0xFFDB2777, 0xFF1A0612),
+      group: CategoryGroup.mood, local: 'प्यार', language: 'hindi', queries: ['romantic hindi', 'love song hindi']),
+  Category('sad', 'Sad', 'For the quiet hours', (0xFF475569, 0xFF0B0F16), group: CategoryGroup.mood, local: 'दर्द', language: 'hindi', queries: ['sad hindi']),
+  Category('party', 'Party', 'Turn it up', (0xFFC026D3, 0xFF160619), group: CategoryGroup.mood, local: 'पार्टी', language: 'hindi', queries: ['party hindi']),
+  Category('old-hindi', 'Purane Gaane', 'Golden-era Hindi film songs', (0xFFB45309, 0xFF170D04),
+      group: CategoryGroup.mood, local: 'पुराने गाने', language: 'hindi', queries: ['old hindi', 'kishore kumar']),
+  Category('bhajan', 'Bhajan', 'Bhajans, aarti and devotional songs', (0xFFEA580C, 0xFF1A0A03),
+      group: CategoryGroup.mood, local: 'भजन', language: 'hindi', queries: ['bhajan', 'aarti']),
+  Category('ghazal-qawwali', 'Ghazal & Sufi', 'Ghazals, qawwali and sufi songs', (0xFFA16207, 0xFF170F03),
+      group: CategoryGroup.mood, local: 'ग़ज़ल', language: 'hindi', queries: ['ghazal', 'qawwali']),
+  // decades of Hindi film songs (recorded film songs start in 1931); filled from the website's catalogue
+  Category('1930s-1940s', '1930 – 1950', 'The first Hindi film songs: K. L. Saigal, Noor Jehan, Shamshad Begum', (0xFF78716C, 0xFF0F0E0D),
+      group: CategoryGroup.era, local: 'शुरुआती दौर', language: 'hindi'),
+  Category('1950s', '1950 – 1960', 'Talat Mahmood, Geeta Dutt, Hemant Kumar and the golden fifties', (0xFFA8A29E, 0xFF100F0E),
+      group: CategoryGroup.era, local: '50 के गाने', language: 'hindi'),
+  Category('1960s', '1960 – 1970', 'Mohammed Rafi, Lata Mangeshkar and the sixties', (0xFFB45309, 0xFF170D04),
+      group: CategoryGroup.era, local: '60 के गाने', language: 'hindi'),
+  Category('1970s', '1970 – 1980', 'Kishore Kumar, R. D. Burman and the seventies', (0xFFC2410C, 0xFF1A0A03),
+      group: CategoryGroup.era, local: '70 के गाने', language: 'hindi'),
+  Category('1980s', '1980 – 1990', 'Bappi Lahiri, Laxmikant–Pyarelal and the eighties', (0xFFBE185D, 0xFF1A0510),
+      group: CategoryGroup.era, local: '80 के गाने', language: 'hindi'),
+  Category('90s-classics', '1990 – 2000', 'Kumar Sanu, Udit Narayan, Alka Yagnik and the 90s', (0xFF7C3AED, 0xFF100720),
+      group: CategoryGroup.era, local: '90 के गाने', language: 'hindi', queries: ['90s hindi', 'kumar sanu']),
+  Category('2000s', '2000 – 2010', 'Sonu Nigam, Shreya Ghoshal, Himesh and the 2000s', (0xFF0E7490, 0xFF04151A),
+      group: CategoryGroup.era, local: '2000 के गाने', language: 'hindi'),
+  Category('2010s', '2010 – 2020', 'Arijit Singh, Atif Aslam and the 2010s', (0xFF4F46E5, 0xFF0B0A1F),
+      group: CategoryGroup.era, local: '2010 के गाने', language: 'hindi'),
+  Category('2020s', '2020 – 2026', 'The newest Hindi songs, 2020 to today', (0xFFE11D48, 0xFF1A0710),
+      group: CategoryGroup.era, local: 'नए गाने', language: 'hindi'),
+  // live radio (Hindi stations)
+  Category('bollywood-radio', 'Bollywood Radio', 'Live Bollywood stations playing full songs non-stop', (0xFFBE123C, 0xFF141414),
+      group: CategoryGroup.radio, language: 'hindi', radioTerms: ['bollywood', 'hindi']),
+  Category('retro-radio', 'Retro Hindi Radio', 'Live stations for 90s and golden-era Hindi songs', (0xFF92400E, 0xFF141414),
+      group: CategoryGroup.radio, language: 'hindi', radioTerms: ['bollywood 90s', 'retro bollywood', 'purane', 'old hindi', 'kishore', 'rafi', 'lata', 'mukesh']),
+  Category('bhakti-radio', 'Bhakti Radio', 'Live bhajan and devotional stations', (0xFFC2410C, 0xFF141414),
+      group: CategoryGroup.radio, language: 'hindi', radioTerms: ['bhajan', 'devotional', 'hindu', 'bhakti']),
 ];
+
+Iterable<Category> categoriesIn(CategoryGroup g) => categories.where((c) => c.group == g);
+Category? categoryBySlug(String slug) => categories.where((c) => c.slug == slug).firstOrNull;
 
 String formatDuration(Duration d) {
   final s = d.inSeconds < 0 ? 0 : d.inSeconds;

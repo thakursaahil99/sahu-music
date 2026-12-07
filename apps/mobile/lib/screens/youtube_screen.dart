@@ -5,6 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:youtube_player_iframe/youtube_player_iframe.dart';
 
 import '../models.dart';
+import '../player_widgets.dart';
+import '../services/catalogue.dart';
 import '../services/system.dart';
 import '../state/app_state.dart';
 import '../theme.dart';
@@ -32,7 +34,13 @@ class YoutubeScreen extends ConsumerStatefulWidget {
 class _YoutubeScreenState extends ConsumerState<YoutubeScreen> with WidgetsBindingObserver {
   late final YoutubePlayerController _ctrl;
   late int _index;
+  /// The songs to play: the list the listener started, then songs like them (website catalogue).
+  late final List<Track> _tracks = [...widget.tracks];
+  /// Where the songs "like this" start in [_tracks].
+  late int _similarFrom = _tracks.length;
   StreamSubscription<YoutubePlayerValue>? _sub;
+  StreamSubscription<YoutubeVideoState>? _timeSub;
+  Duration _pos = Duration.zero;
   PlayerState _state = PlayerState.unknown;
   String? _error;
   int _failures = 0;
@@ -43,13 +51,29 @@ class _YoutubeScreenState extends ConsumerState<YoutubeScreen> with WidgetsBindi
   /// keeps the player (and its web view) alive while the layout switches to and from the floating window
   final _playerKey = GlobalKey();
 
-  Track get _current => widget.tracks[_index];
+  Track get _current => _tracks[_index];
+
+  /// Keep a few songs ahead: when the list is about to end, add songs like the one playing.
+  void _extend() {
+    if (_index < _tracks.length - 3) return;
+    final cat = ref.read(catalogueProvider).value;
+    if (cat == null) return;
+    final more = similarTracks(_current, cat.pool.where((t) => t.video && t.playable).toList(), limit: 12, skip: _tracks);
+    if (more.isEmpty) return;
+    if (_similarFrom >= _tracks.length) _similarFrom = _tracks.length;
+    _tracks.addAll(more);
+  }
+
+  Duration get _total {
+    final d = _ctrl.metadata.duration;
+    return d > Duration.zero ? d : Duration(seconds: _current.duration);
+  }
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _index = widget.startIndex.clamp(0, widget.tracks.length - 1);
+    _index = widget.startIndex.clamp(0, _tracks.length - 1);
     // only one thing plays at a time
     ref.read(audioHandlerProvider).pause();
     _ctrl = YoutubePlayerController.fromVideoId(
@@ -57,6 +81,13 @@ class _YoutubeScreenState extends ConsumerState<YoutubeScreen> with WidgetsBindi
       autoPlay: true,
       params: const YoutubePlayerParams(showFullscreenButton: true, strictRelatedVideos: true, playsInline: true),
     );
+    _extend();
+    ref.read(catalogueProvider.future).then((_) {
+      if (mounted) setState(_extend);
+    }, onError: (_) {});
+    _timeSub = _ctrl.videoStateStream.listen((v) {
+      if (mounted) setState(() => _pos = v.position);
+    });
     _sub = _ctrl.listen((v) {
       if (!mounted) return;
       if (v.playerState != _state) {
@@ -68,7 +99,7 @@ class _YoutubeScreenState extends ConsumerState<YoutubeScreen> with WidgetsBindi
       if (v.error != YoutubeError.none) {
         final embed = v.error == YoutubeError.notEmbeddable || v.error == YoutubeError.sameAsNotEmbeddable || v.error == YoutubeError.videoNotFound;
         setState(() => _error = embed ? 'The owner of this video does not allow it to play outside YouTube.' : 'This video could not be played.');
-        if (++_failures <= 3 && _index + 1 < widget.tracks.length) _go(_index + 1);
+        if (++_failures <= 3 && _index + 1 < _tracks.length) _go(_index + 1);
       }
     });
     ref.read(libraryProvider.notifier).addHistory(_current);
@@ -87,7 +118,7 @@ class _YoutubeScreenState extends ConsumerState<YoutubeScreen> with WidgetsBindi
     if (playing == _pipPlaying && _index == _pipIndex) return;
     _pipPlaying = playing;
     _pipIndex = _index;
-    SystemBridge.setPip(auto: playing, playing: playing, hasPrev: _index > 0, hasNext: _index + 1 < widget.tracks.length);
+    SystemBridge.setPip(auto: playing, playing: playing, hasPrev: _index > 0, hasNext: _index + 1 < _tracks.length);
   }
 
   void _onPipAction(String action) {
@@ -103,10 +134,12 @@ class _YoutubeScreenState extends ConsumerState<YoutubeScreen> with WidgetsBindi
   }
 
   void _go(int i) {
-    if (i < 0 || i >= widget.tracks.length) return;
+    if (i < 0 || i >= _tracks.length) return;
     setState(() {
       _index = i;
       _error = null;
+      _pos = Duration.zero;
+      _extend();
     });
     _ctrl.loadVideoById(videoId: _current.providerTrackId);
     ref.read(libraryProvider.notifier).addHistory(_current);
@@ -130,6 +163,7 @@ class _YoutubeScreenState extends ConsumerState<YoutubeScreen> with WidgetsBindi
     if (SystemBridge.onPipAction == _onPipAction) SystemBridge.onPipAction = null;
     SystemBridge.setPip(auto: false, playing: false, hasPrev: false, hasNext: false);
     _sub?.cancel();
+    _timeSub?.cancel();
     _ctrl.close();
     super.dispose();
   }
@@ -159,7 +193,7 @@ class _YoutubeScreenState extends ConsumerState<YoutubeScreen> with WidgetsBindi
             child: const Text('YouTube', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Colors.white)),
           ),
           const SizedBox(width: 8),
-          const Text('NOW PLAYING', style: TextStyle(fontSize: 12, letterSpacing: 3, color: Brand.gold, fontWeight: FontWeight.w800)),
+          const Text('NOW PLAYING', style: TextStyle(fontSize: 12, letterSpacing: 3, color: Brand.red, fontWeight: FontWeight.w800)),
         ]),
         actions: [
           if (_pipOk) IconButton(tooltip: 'Small window', icon: const Icon(Icons.picture_in_picture_alt_rounded), onPressed: SystemBridge.enterPip),
@@ -183,6 +217,30 @@ class _YoutubeScreenState extends ConsumerState<YoutubeScreen> with WidgetsBindi
                 FavoriteButton(t, size: 26),
               ]),
             ),
+            Padding(padding: const EdgeInsets.symmetric(horizontal: 20), child: HeartbeatLine(playing: playing, height: 24)),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 0),
+              child: Row(children: [
+                Text(formatDuration(_pos), style: const TextStyle(color: Brand.muted, fontSize: 12)),
+                const Spacer(),
+                Text(formatDuration(_total), style: const TextStyle(color: Brand.muted, fontSize: 12)),
+              ]),
+            ),
+            Padding(
+              padding: const EdgeInsets.only(top: 10, bottom: 2),
+              child: JogDisk(
+                position: _pos,
+                total: _total,
+                playing: playing,
+                artwork: t.artwork,
+                size: 84,
+                onSeek: (d) {
+                  // YouTube does not report the time of a paused video, so show where it was sent
+                  setState(() => _pos = d);
+                  _ctrl.seekTo(seconds: d.inMilliseconds / 1000, allowSeekAhead: true);
+                },
+              ),
+            ),
             Row(mainAxisAlignment: MainAxisAlignment.center, children: [
               IconButton(tooltip: 'Previous', iconSize: 38, icon: const Icon(Icons.skip_previous_rounded), onPressed: _index > 0 ? () => _go(_index - 1) : null),
               const SizedBox(width: 12),
@@ -196,7 +254,7 @@ class _YoutubeScreenState extends ConsumerState<YoutubeScreen> with WidgetsBindi
                 ),
               ),
               const SizedBox(width: 12),
-              IconButton(tooltip: 'Next', iconSize: 38, icon: const Icon(Icons.skip_next_rounded), onPressed: _index + 1 < widget.tracks.length ? () => _go(_index + 1) : null),
+              IconButton(tooltip: 'Next', iconSize: 38, icon: const Icon(Icons.skip_next_rounded), onPressed: _index + 1 < _tracks.length ? () => _go(_index + 1) : null),
             ]),
             if (_error != null) Padding(padding: const EdgeInsets.symmetric(horizontal: 20), child: Text(_error!, style: const TextStyle(color: Color(0xFFFCA5A5)))),
             const Padding(
@@ -207,17 +265,20 @@ class _YoutubeScreenState extends ConsumerState<YoutubeScreen> with WidgetsBindi
             const Divider(height: 1),
             Expanded(
               child: ListView.builder(
-                itemCount: widget.tracks.length,
+                itemCount: _tracks.length,
                 itemBuilder: (_, i) {
-                  final x = widget.tracks[i];
+                  final x = _tracks[i];
                   final active = i == _index;
-                  return ListTile(
+                  final tile = ListTile(
                     leading: Artwork(x.artwork, size: 46, radius: 8),
-                    title: Text(x.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontWeight: FontWeight.w600, color: active ? Brand.gold : Colors.white)),
+                    title: Text(x.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontWeight: FontWeight.w600, color: active ? Brand.red : Colors.white)),
                     subtitle: Text(x.artist, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Brand.muted, fontSize: 12)),
                     trailing: Text(formatDuration(Duration(seconds: x.duration)), style: const TextStyle(color: Brand.muted, fontSize: 12)),
                     onTap: active ? null : () => _go(i),
                   );
+                  if (i == 0 && _similarFrom > 0) return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const Label('Up next'), tile]);
+                  if (i == _similarFrom) return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const Label('More like this'), tile]);
+                  return tile;
                 },
               ),
             ),

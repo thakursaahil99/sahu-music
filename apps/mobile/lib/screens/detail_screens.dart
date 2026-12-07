@@ -1,8 +1,11 @@
+import 'dart:math';
+
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models.dart';
+import '../player_widgets.dart';
 import '../state/app_state.dart';
 import '../theme.dart';
 import '../widgets.dart';
@@ -34,6 +37,18 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
       _error = null;
     });
     try {
+      // first the songs built with the website (the originals from YouTube, most viewed first)
+      if (!more) {
+        final built = (await ref.read(catalogueProvider.future)).row(widget.category.slug);
+        if (built.isNotEmpty) {
+          if (!mounted) return;
+          setState(() {
+            _tracks.addAll(built);
+            _hasMore = widget.category.queries.isNotEmpty;
+          });
+          return;
+        }
+      }
       final page = await ref.read(musicServiceProvider).categoryTracks(widget.category, limit: _page, offset: _offset);
       final seen = _tracks.map((t) => t.key).toSet();
       final fresh = page.where((t) => seen.add(t.key)).toList();
@@ -59,9 +74,17 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
   Widget build(BuildContext context) {
     final c = widget.category;
     return Scaffold(
-      appBar: AppBar(title: Text(c.name)),
+      appBar: AppBar(
+        title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(c.name, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 20)),
+          if (c.local != null) Text(c.local!, style: const TextStyle(color: Colors.white54, fontSize: 12)),
+        ]),
+        flexibleSpace: DecoratedBox(
+          decoration: BoxDecoration(gradient: LinearGradient(colors: [Color(c.tint.$1).withValues(alpha: 0.45), Colors.black], begin: Alignment.topLeft, end: Alignment.bottomRight)),
+        ),
+      ),
       body: _loading
-          ? const Center(child: CircularProgressIndicator(color: Brand.gold))
+          ? const Center(child: CircularProgressIndicator(color: Brand.red))
           : _error != null
               ? Center(child: ErrorBox(_error!, onRetry: _load))
               : _tracks.isEmpty
@@ -90,7 +113,7 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
                             padding: const EdgeInsets.all(16),
                             child: Center(
                               child: _more
-                                  ? const CircularProgressIndicator(color: Brand.gold)
+                                  ? const CircularProgressIndicator(color: Brand.red)
                                   : OutlinedButton(onPressed: () => _load(more: true), child: const Text('Load more')),
                             ),
                           );
@@ -122,7 +145,7 @@ class ArtistScreen extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(title: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis)),
       body: data.when(
-        loading: () => const Center(child: CircularProgressIndicator(color: Brand.gold)),
+        loading: () => const Center(child: CircularProgressIndicator(color: Brand.red)),
         error: (e, _) => Center(child: ErrorBox(errorText(e), onRetry: () => ref.invalidate(_artistProvider((provider, id))))),
         data: (d) {
           final (artist, tracks) = d;
@@ -161,7 +184,7 @@ class CollectionScreen extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis)),
       body: data.when(
-        loading: () => const Center(child: CircularProgressIndicator(color: Brand.gold)),
+        loading: () => const Center(child: CircularProgressIndicator(color: Brand.red)),
         error: (e, _) => Center(child: ErrorBox(errorText(e), onRetry: () => ref.invalidate(_collectionProvider((provider, id))))),
         data: (c) {
           if (c == null) return const Center(child: EmptyBox('Not found', text: 'This playlist or album is unavailable.'));
@@ -282,42 +305,57 @@ class PlayerScreen extends ConsumerWidget {
       appBar: AppBar(
         leading: IconButton(tooltip: 'Close player', icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 32), onPressed: () => Navigator.pop(context)),
         centerTitle: true,
-        title: const Text('NOW PLAYING', style: TextStyle(fontSize: 12, letterSpacing: 3, color: Brand.gold, fontWeight: FontWeight.w800)),
+        title: const Text('NOW PLAYING', style: TextStyle(fontSize: 12, letterSpacing: 3, color: Brand.red, fontWeight: FontWeight.w800)),
         actions: [
           IconButton(tooltip: 'Queue', icon: const Icon(Icons.queue_music_rounded), onPressed: () => _showQueue(context)),
           IconButton(tooltip: 'More options', icon: const Icon(Icons.more_vert_rounded), onPressed: () => showTrackMenu(context, ref, track)),
         ],
       ),
       body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(24, 8, 24, 20),
-          child: Column(children: [
-            Expanded(child: Center(child: AspectRatio(aspectRatio: 1, child: Artwork(track.artworkLarge ?? track.artwork, radius: 22)))),
-            const SizedBox(height: 22),
+        child: LayoutBuilder(builder: (context, box) {
+          final art = min(box.maxWidth - 48, box.maxHeight * 0.42);
+          return ListView(padding: const EdgeInsets.fromLTRB(24, 4, 24, 24), children: [
+            Center(
+              child: Container(
+                decoration: BoxDecoration(borderRadius: BorderRadius.circular(22), boxShadow: [BoxShadow(color: Brand.red.withValues(alpha: playing ? 0.28 : 0.1), blurRadius: 40, spreadRadius: -6)]),
+                child: Artwork(track.artworkLarge ?? track.artwork, size: art, radius: 22),
+              ),
+            ),
+            const SizedBox(height: 20),
             Row(children: [
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(track.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w800)),
-                  const SizedBox(height: 2),
-                  Text(track.artist, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Brand.muted, fontSize: 15)),
+                  Text(track.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w900, height: 1.15)),
+                  const SizedBox(height: 4),
+                  sourceSubtitle(track, fontSize: 15),
                 ]),
               ),
               FavoriteButton(track, size: 28),
             ]),
             const SizedBox(height: 6),
-            const _SeekBar(),
-            const SizedBox(height: 4),
+            HeartbeatLine(playing: playing, height: 30),
+            if (track.live) ...[
+              const SizedBox(height: 8),
+              const Center(child: Text('● LIVE', style: TextStyle(color: Brand.red, fontWeight: FontWeight.w900, letterSpacing: 2))),
+            ] else ...[
+              const _SeekBar(),
+              const SizedBox(height: 14),
+              const _PlayerJog(),
+            ],
+            const SizedBox(height: 10),
             Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-              IconButton(tooltip: 'Shuffle', icon: Icon(Icons.shuffle_rounded, color: shuffle ? Brand.gold : Colors.white60), onPressed: handler.toggleShuffle),
+              IconButton(tooltip: 'Shuffle', icon: Icon(Icons.shuffle_rounded, color: shuffle ? Brand.red : Colors.white60), onPressed: handler.toggleShuffle),
               IconButton(tooltip: 'Previous', iconSize: 38, icon: const Icon(Icons.skip_previous_rounded), onPressed: handler.skipToPrevious),
-              SizedBox(
-                width: 72,
-                height: 72,
+              Container(
+                width: 80,
+                height: 80,
+                decoration: BoxDecoration(shape: BoxShape.circle, color: Brand.red.withValues(alpha: 0.12)),
+                padding: const EdgeInsets.all(6),
                 child: FilledButton(
                   style: FilledButton.styleFrom(shape: const CircleBorder(), padding: EdgeInsets.zero),
                   onPressed: playing ? handler.pause : handler.play,
                   child: busy
-                      ? const SizedBox(width: 28, height: 28, child: CircularProgressIndicator(strokeWidth: 3, color: Brand.black))
+                      ? const SizedBox(width: 28, height: 28, child: CircularProgressIndicator(strokeWidth: 3, color: Colors.white))
                       : Icon(playing ? Icons.pause_rounded : Icons.play_arrow_rounded, size: 42, semanticLabel: playing ? 'Pause' : 'Play'),
                 ),
               ),
@@ -325,14 +363,16 @@ class PlayerScreen extends ConsumerWidget {
               IconButton(
                 tooltip: 'Repeat',
                 icon: Icon(repeat == AudioServiceRepeatMode.one ? Icons.repeat_one_rounded : Icons.repeat_rounded,
-                    color: repeat == AudioServiceRepeatMode.none ? Colors.white60 : Brand.gold),
+                    color: repeat == AudioServiceRepeatMode.none ? Colors.white60 : Brand.red),
                 onPressed: handler.cycleRepeat,
               ),
             ]),
-            const SizedBox(height: 10),
-            Text('Streaming from ${track.provider} · permission confirmed by provider', style: const TextStyle(color: Brand.muted, fontSize: 11)),
-          ]),
-        ),
+            const SizedBox(height: 8),
+            Center(child: Text('Streaming from ${track.provider} · permission confirmed by provider', style: const TextStyle(color: Brand.muted, fontSize: 11))),
+            const SizedBox(height: 6),
+            MoreLikeThis(track, skip: ref.watch(queueProvider).value ?? const []),
+          ]);
+        }),
       ),
     );
   }
@@ -358,7 +398,7 @@ class PlayerScreen extends ConsumerWidget {
               if (i == 0) {
                 return Padding(
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                  child: Text('QUEUE · ${queue.length}', style: const TextStyle(color: Brand.gold, fontWeight: FontWeight.w800, letterSpacing: 2, fontSize: 12)),
+                  child: Text('QUEUE · ${queue.length}', style: const TextStyle(color: Brand.red, fontWeight: FontWeight.w800, letterSpacing: 2, fontSize: 12)),
                 );
               }
               final t = queue[i - 1];
@@ -410,5 +450,20 @@ class _SeekBarState extends ConsumerState<_SeekBar> {
         ]),
       ),
     ]);
+  }
+}
+
+/// The scratch disk under the timer, driven by the background player.
+class _PlayerJog extends ConsumerWidget {
+  const _PlayerJog();
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final track = ref.watch(currentTrackProvider).value;
+    if (track == null) return const SizedBox.shrink();
+    final pos = ref.watch(positionProvider).value ?? Duration.zero;
+    final dur = ref.watch(durationProvider).value ?? Duration(seconds: track.duration);
+    final playing = ref.watch(playbackStateProvider).value?.playing ?? false;
+    final handler = ref.read(audioHandlerProvider);
+    return JogDisk(position: pos, total: dur, playing: playing, artwork: track.artwork, onSeek: handler.seek);
   }
 }

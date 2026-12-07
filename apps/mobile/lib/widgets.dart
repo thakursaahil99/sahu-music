@@ -17,33 +17,90 @@ void toast(String text, {bool error = false}) {
   messengerKey.currentState
     ?..hideCurrentSnackBar()
     ..showSnackBar(SnackBar(
-      content: Text(text, style: TextStyle(color: error ? Colors.white : Brand.black)),
-      backgroundColor: error ? const Color(0xFFDC2626) : Brand.gold,
+      content: Text(text, style: TextStyle(color: Colors.white)),
+      backgroundColor: error ? const Color(0xFFDC2626) : Brand.red,
       duration: const Duration(seconds: 3),
     ));
 }
 
+/// Credit line, as on the website.
+const builtBy = 'Sahil Thakur';
+
+/// The creator's photo (assets/creator.jpg, the same picture as the website's).
+class CreatorPhoto extends StatelessWidget {
+  const CreatorPhoto({super.key, this.size = 24});
+  final double size;
+  @override
+  Widget build(BuildContext context) => ClipOval(
+        child: Image.asset('assets/creator.jpg', width: size, height: size, fit: BoxFit.cover, semanticLabel: builtBy,
+            errorBuilder: (_, _, _) => Container(
+                width: size,
+                height: size,
+                alignment: Alignment.center,
+                color: Brand.red,
+                child: Text('ST', style: TextStyle(fontWeight: FontWeight.w900, fontSize: size * 0.4, color: Colors.black)))),
+      );
+}
+
+/// SAHU MUSIC mark: the creator's photo in a red ring, like the website and the app icon.
 class LogoMark extends StatelessWidget {
   const LogoMark({super.key, this.size = 40});
   final double size;
   @override
-  Widget build(BuildContext context) =>
-      ClipRRect(borderRadius: BorderRadius.circular(size * 0.22), child: Image.asset('assets/logo.png', width: size, height: size, semanticLabel: 'SAHU MUSIC logo'));
+  Widget build(BuildContext context) => Semantics(
+        label: 'SAHU MUSIC logo',
+        child: Container(
+          width: size,
+          height: size,
+          padding: const EdgeInsets.all(2),
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            gradient: const LinearGradient(colors: [Colors.white, Brand.red], begin: Alignment.topLeft, end: Alignment.bottomRight),
+            boxShadow: [BoxShadow(color: Brand.red.withValues(alpha: 0.45), blurRadius: 14, spreadRadius: -3)],
+          ),
+          child: Container(
+            padding: const EdgeInsets.all(2),
+            decoration: const BoxDecoration(color: Colors.black, shape: BoxShape.circle),
+            child: CreatorPhoto(size: size - 8),
+          ),
+        ),
+      );
 }
 
 class BrandTitle extends StatelessWidget {
-  const BrandTitle({super.key});
+  const BrandTitle({super.key, this.byline = false});
+  final bool byline;
   @override
   Widget build(BuildContext context) => Row(mainAxisSize: MainAxisSize.min, children: [
-        const LogoMark(size: 32),
+        LogoMark(size: byline ? 44 : 34),
         const SizedBox(width: 10),
-        RichText(
-          text: const TextSpan(
-            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, letterSpacing: 2.5, color: Colors.white),
-            children: [TextSpan(text: 'SAHU '), TextSpan(text: 'MUSIC', style: TextStyle(color: Brand.gold))],
+        Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          RichText(
+            text: const TextSpan(
+              style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900, letterSpacing: 1.2, color: Colors.white),
+              children: [TextSpan(text: 'SAHU '), TextSpan(text: 'MUSIC', style: TextStyle(color: Brand.red))],
+            ),
           ),
-        ),
+          if (byline)
+            RichText(
+              text: const TextSpan(style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: Colors.white54), children: [
+                TextSpan(text: 'by '),
+                TextSpan(text: builtBy, style: TextStyle(color: Brand.red)),
+              ]),
+            ),
+        ]),
       ]);
+}
+
+/// Small spaced capitals over a group, like "HAR DAUR KE GAANE" on the website.
+class Label extends StatelessWidget {
+  const Label(this.text, {super.key});
+  final String text;
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.fromLTRB(16, 20, 16, 10),
+        child: Text(text.toUpperCase(), style: const TextStyle(color: Colors.white60, fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: 2.2)),
+      );
 }
 
 /// Cached, lazily loaded artwork with a graceful fallback.
@@ -58,7 +115,7 @@ class Artwork extends StatelessWidget {
     final fallback = Container(
       color: Brand.charcoalLight,
       alignment: Alignment.center,
-      child: Icon(Icons.music_note_rounded, color: Brand.gold.withValues(alpha: 0.6), size: (size ?? 80) * 0.45),
+      child: Icon(Icons.music_note_rounded, color: Brand.red.withValues(alpha: 0.6), size: (size ?? 80) * 0.45),
     );
     final cacheW = size == null ? 600 : (size! * 3).round();
     return ClipRRect(
@@ -85,15 +142,21 @@ class Artwork extends StatelessWidget {
 }
 
 class SectionHeader extends StatelessWidget {
-  const SectionHeader(this.title, {super.key, this.onSeeAll});
+  const SectionHeader(this.title, {super.key, this.onSeeAll, this.subtitle});
   final String title;
+  final String? subtitle;
   final VoidCallback? onSeeAll;
   @override
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.fromLTRB(16, 22, 8, 10),
         child: Row(children: [
-          Expanded(child: Text(title, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800))),
-          if (onSeeAll != null) TextButton(onPressed: onSeeAll, child: const Text('See all', style: TextStyle(color: Brand.gold))),
+          Expanded(
+            child: Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
+              Flexible(child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900, letterSpacing: -0.3))),
+              if (subtitle != null) ...[const SizedBox(width: 8), Text(subtitle!, style: const TextStyle(color: Colors.white38, fontSize: 13))],
+            ]),
+          ),
+          if (onSeeAll != null) TextButton(onPressed: onSeeAll, child: const Text('See all', style: TextStyle(color: Brand.red))),
         ]),
       );
 }
@@ -137,7 +200,7 @@ class FavoriteButton extends ConsumerWidget {
     return IconButton(
       tooltip: fav ? 'Remove from favourites' : 'Add to favourites',
       iconSize: size,
-      icon: Icon(fav ? Icons.favorite_rounded : Icons.favorite_border_rounded, color: fav ? Brand.gold : Colors.white60),
+      icon: Icon(fav ? Icons.favorite_rounded : Icons.favorite_border_rounded, color: fav ? Brand.red : Colors.white60),
       onPressed: () => toast(ref.read(libraryProvider.notifier).toggleFavorite(track) ? 'Added to Favourites' : 'Removed from Favourites'),
     );
   }
@@ -157,7 +220,7 @@ class TrackTile extends ConsumerWidget {
     return ListTile(
       contentPadding: const EdgeInsets.only(left: 16, right: 4),
       leading: Artwork(track.artwork, size: 50, radius: 8),
-      title: Text(track.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15, color: active ? Brand.gold : Colors.white)),
+      title: Text(track.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15, color: active ? Brand.red : Colors.white)),
       subtitle: sourceSubtitle(track),
       onTap: onTap ?? () => playTracks(ref, list, index),
       trailing: Row(mainAxisSize: MainAxisSize.min, children: [
@@ -188,7 +251,7 @@ class TrackCard extends ConsumerWidget {
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Artwork(track.artwork, size: 140, radius: 14),
             const SizedBox(height: 8),
-            Text(track.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14, color: active ? Brand.gold : Colors.white)),
+            Text(track.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14, color: active ? Brand.red : Colors.white)),
             sourceSubtitle(track, fontSize: 12),
           ]),
         ),
@@ -221,7 +284,7 @@ class ErrorBox extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.all(24),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          const Icon(Icons.wifi_off_rounded, color: Brand.gold, size: 32),
+          const Icon(Icons.wifi_off_rounded, color: Brand.red, size: 32),
           const SizedBox(height: 10),
           Text(message, textAlign: TextAlign.center, style: const TextStyle(color: Brand.muted)),
           if (onRetry != null) ...[const SizedBox(height: 12), OutlinedButton(onPressed: onRetry, child: const Text('Try again'))],
@@ -237,7 +300,7 @@ class EmptyBox extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.all(28),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Icon(Icons.music_note_rounded, color: Brand.gold.withValues(alpha: 0.7), size: 34),
+          Icon(Icons.music_note_rounded, color: Brand.red.withValues(alpha: 0.7), size: 34),
           const SizedBox(height: 10),
           Text(title, textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
           if (text != null) ...[const SizedBox(height: 6), Text(text!, textAlign: TextAlign.center, style: const TextStyle(color: Brand.muted, fontSize: 13))],
@@ -389,7 +452,7 @@ void showRightsDialog(BuildContext context, Track t) {
           Text(t.rights.basis, style: const TextStyle(color: Brand.muted, fontSize: 12)),
         ]),
       ),
-      actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Close', style: TextStyle(color: Brand.gold)))],
+      actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Close', style: TextStyle(color: Brand.red)))],
     ),
   );
 }

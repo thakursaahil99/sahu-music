@@ -4,21 +4,23 @@ import 'package:flutter/material.dart';
 class Brand {
   static const name = 'SAHU MUSIC';
   static const tagline = 'Har Gaana, Ek Jagah.';
-  static const black = Color(0xFF050505);
-  static const charcoal = Color(0xFF141414);
-  static const charcoalLight = Color(0xFF1E1E1E);
-  static const line = Color(0xFF2A2A2A);
-  static const gold = Color(0xFFD7AE55);
-  static const goldSoft = Color(0xFFE8C97F);
+  static const black = Color(0xFF000000);
+  static const charcoal = Color(0xFF111111);
+  static const charcoalLight = Color(0xFF1A1A1A);
+  static const line = Color(0xFF262626);
+  /// One red on black and white, as on the website (design 20, "Pure Mono").
+  static const red = Color(0xFFFF2D2D);
+  static const redSoft = Color(0xFFFF7A7A);
+  static const redDeep = Color(0xFFC81E1E);
   static const muted = Color(0xFFA3A3A3);
 }
 
 ThemeData buildTheme() {
   const scheme = ColorScheme.dark(
-    primary: Brand.gold,
-    onPrimary: Brand.black,
-    secondary: Brand.goldSoft,
-    onSecondary: Brand.black,
+    primary: Brand.red,
+    onPrimary: Colors.white,
+    secondary: Brand.redSoft,
+    onSecondary: Colors.white,
     surface: Brand.charcoal,
     onSurface: Colors.white,
     error: Color(0xFFEF4444),
@@ -42,13 +44,13 @@ ThemeData buildTheme() {
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
     ),
     navigationBarTheme: NavigationBarThemeData(
-      backgroundColor: const Color(0xFF0A0A0A),
-      indicatorColor: Brand.gold.withValues(alpha: 0.18),
+      backgroundColor: Colors.black,
+      indicatorColor: Brand.red.withValues(alpha: 0.18),
       labelTextStyle: WidgetStateProperty.resolveWith(
-        (s) => TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: s.contains(WidgetState.selected) ? Brand.gold : Colors.white70),
+        (s) => TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: s.contains(WidgetState.selected) ? Brand.red : Colors.white70),
       ),
       iconTheme: WidgetStateProperty.resolveWith(
-        (s) => IconThemeData(color: s.contains(WidgetState.selected) ? Brand.gold : Colors.white70),
+        (s) => IconThemeData(color: s.contains(WidgetState.selected) ? Brand.red : Colors.white70),
       ),
     ),
     inputDecorationTheme: InputDecorationTheme(
@@ -58,12 +60,12 @@ ThemeData buildTheme() {
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Brand.line)),
       enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Brand.line)),
-      focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Brand.gold)),
+      focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Brand.red)),
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
-        backgroundColor: Brand.gold,
-        foregroundColor: Brand.black,
+        backgroundColor: Brand.red,
+        foregroundColor: Colors.white,
         shape: const StadiumBorder(),
         padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
         textStyle: const TextStyle(fontWeight: FontWeight.w800),
@@ -78,15 +80,15 @@ ThemeData buildTheme() {
       ),
     ),
     sliderTheme: const SliderThemeData(
-      activeTrackColor: Brand.gold,
+      activeTrackColor: Brand.red,
       inactiveTrackColor: Brand.line,
       thumbColor: Colors.white,
-      overlayColor: Color(0x33D7AE55),
+      overlayColor: Color(0x33FF2D2D),
       trackHeight: 3,
     ),
     snackBarTheme: const SnackBarThemeData(
-      backgroundColor: Brand.gold,
-      contentTextStyle: TextStyle(color: Brand.black, fontWeight: FontWeight.w600),
+      backgroundColor: Brand.red,
+      contentTextStyle: TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
       behavior: SnackBarBehavior.floating,
     ),
     listTileTheme: const ListTileThemeData(iconColor: Colors.white70),

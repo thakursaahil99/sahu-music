@@ -62,7 +62,7 @@ class SplashScreen extends StatelessWidget {
             SizedBox(height: 24),
             Text('SAHU MUSIC', style: TextStyle(fontSize: 26, fontWeight: FontWeight.w900, letterSpacing: 6)),
             SizedBox(height: 8),
-            Text(Brand.tagline, style: TextStyle(color: Brand.gold, fontSize: 15)),
+            Text(Brand.tagline, style: TextStyle(color: Brand.red, fontSize: 15)),
           ]),
         ),
       );
@@ -79,7 +79,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   int _page = 0;
 
   static const _slides = [
-    (Icons.library_music_rounded, 'Har Gaana, Ek Jagah.', 'Discover Hindi, Punjabi, devotional, pop and independent music in one place.'),
+    (Icons.library_music_rounded, 'Har Gaana, Ek Jagah.', 'Hindi, Haryanvi, Pahadi and English songs: the originals, most played first. Full songs, no sign-up.'),
     (Icons.verified_rounded, 'Free and legal', 'Every track is streamed from open platforms where artists share their own work. No subscription, ever.'),
     (Icons.headphones_rounded, 'Plays in the background', 'Keep listening with the screen off and control playback from your lock screen.'),
   ];
@@ -112,8 +112,8 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                     Container(
                       width: 140,
                       height: 140,
-                      decoration: BoxDecoration(shape: BoxShape.circle, color: Brand.gold.withValues(alpha: 0.12), border: Border.all(color: Brand.gold.withValues(alpha: 0.4))),
-                      child: Icon(icon, size: 64, color: Brand.gold),
+                      decoration: BoxDecoration(shape: BoxShape.circle, color: Brand.red.withValues(alpha: 0.12), border: Border.all(color: Brand.red.withValues(alpha: 0.4))),
+                      child: Icon(icon, size: 64, color: Brand.red),
                     ),
                     const SizedBox(height: 36),
                     Text(title, textAlign: TextAlign.center, style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w900)),
@@ -131,7 +131,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                 margin: const EdgeInsets.symmetric(horizontal: 4),
                 width: i == _page ? 22 : 8,
                 height: 8,
-                decoration: BoxDecoration(color: i == _page ? Brand.gold : Brand.line, borderRadius: BorderRadius.circular(4)),
+                decoration: BoxDecoration(color: i == _page ? Brand.red : Brand.line, borderRadius: BorderRadius.circular(4)),
               ),
           ]),
           Padding(
@@ -271,7 +271,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                 },
               ),
               if (_error != null) Padding(padding: const EdgeInsets.only(top: 14), child: Text(_error!, style: const TextStyle(color: Color(0xFFFCA5A5)))),
-              if (_notice != null) Padding(padding: const EdgeInsets.only(top: 14), child: Text(_notice!, style: const TextStyle(color: Brand.goldSoft))),
+              if (_notice != null) Padding(padding: const EdgeInsets.only(top: 14), child: Text(_notice!, style: const TextStyle(color: Brand.redSoft))),
               const SizedBox(height: 20),
               SizedBox(width: double.infinity, child: FilledButton(onPressed: _busy ? null : _submit, child: Text(_busy ? 'Please wait…' : (_signup ? 'Sign up' : 'Log in')))),
               const SizedBox(height: 8),
@@ -281,7 +281,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                   _error = null;
                   _notice = null;
                 }),
-                child: Text(_signup ? 'Already have an account? Log in' : 'New here? Create an account', style: const TextStyle(color: Brand.gold)),
+                child: Text(_signup ? 'Already have an account? Log in' : 'New here? Create an account', style: const TextStyle(color: Brand.red)),
               ),
               TextButton(onPressed: () => Navigator.pop(context), child: const Text('Continue as guest', style: TextStyle(color: Colors.white70))),
             ]),

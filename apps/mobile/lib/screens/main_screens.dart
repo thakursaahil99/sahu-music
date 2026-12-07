@@ -1,11 +1,14 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
+import 'package:flutter/foundation.dart' hide Category;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../config.dart';
 import '../models.dart';
+import '../player_widgets.dart';
+import '../services/catalogue.dart';
+import '../services/music_api.dart';
 import '../services/system.dart';
 import '../services/updates.dart';
 import '../state/app_state.dart';
@@ -60,11 +63,11 @@ class MiniPlayer extends ConsumerWidget {
     final progress = dur.inMilliseconds > 0 ? (pos.inMilliseconds / dur.inMilliseconds).clamp(0.0, 1.0) : 0.0;
 
     return Material(
-      color: const Color(0xFF0C0C0C),
+      color: const Color(0xFF0D0D0D),
       child: InkWell(
         onTap: () => Navigator.of(context).push(MaterialPageRoute(fullscreenDialog: true, builder: (_) => const PlayerScreen())),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          LinearProgressIndicator(value: progress, minHeight: 2, color: Brand.gold, backgroundColor: Brand.line),
+          LinearProgressIndicator(value: progress, minHeight: 2, color: Brand.red, backgroundColor: Brand.line),
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
             child: Row(children: [
@@ -74,6 +77,7 @@ class MiniPlayer extends ConsumerWidget {
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(track.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
                   Text(track.artist, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Brand.muted, fontSize: 12)),
+                  HeartbeatLine(playing: playing, height: 14),
                 ]),
               ),
               FavoriteButton(track),
@@ -93,16 +97,21 @@ class MiniPlayer extends ConsumerWidget {
 }
 
 // ── Home ────────────────────────────────────────────────────────────
-/// Hindi leads the home screen: most played full-length Hindi tracks.
+/// Fallback when the website's catalogue cannot be reached and none is saved on the phone:
+/// the most played full-length Hindi songs from the free sources.
 final trendingProvider = FutureProvider<List<Track>>((ref) => ref.watch(musicServiceProvider).hindiHits());
-final trendingCollectionsProvider = FutureProvider<List<Collection>>((ref) => ref.watch(musicServiceProvider).trendingCollections());
-final _categoryRowProvider = FutureProvider.family<List<Track>, String>((ref, slug) {
-  final c = categories.firstWhere((x) => x.slug == slug);
+final _categoryRowProvider = FutureProvider.family<List<Track>, String>((ref, slug) async {
+  final c = categoryBySlug(slug)!;
+  final built = (await ref.watch(catalogueProvider.future)).row(slug);
+  if (built.isNotEmpty) return built;
   return ref.watch(musicServiceProvider).categoryTracks(c, limit: 12);
 });
 
-class CategoryGrid extends StatelessWidget {
-  const CategoryGrid({super.key});
+void openCategory(BuildContext context, Category c) => Navigator.of(context).push(MaterialPageRoute(builder: (_) => CategoryScreen(c)));
+
+/// The four languages as big tiles, as on the website: name, Hindi name, a large letter behind.
+class LanguageTiles extends StatelessWidget {
+  const LanguageTiles({super.key});
   @override
   Widget build(BuildContext context) => GridView.count(
         crossAxisCount: 2,
@@ -111,25 +120,101 @@ class CategoryGrid extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 16),
         mainAxisSpacing: 10,
         crossAxisSpacing: 10,
-        childAspectRatio: 2.3,
-        children: [
-          for (final c in categories.where((c) => !c.youtubeChart || AppConfig.youtubeConfigured))
-            Material(
-              borderRadius: BorderRadius.circular(14),
-              clipBehavior: Clip.antiAlias,
-              child: Ink(
-                decoration: BoxDecoration(gradient: LinearGradient(colors: [Color(c.color), Brand.charcoal], begin: Alignment.topLeft, end: Alignment.bottomRight)),
-                child: InkWell(
-                  onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => CategoryScreen(c))),
-                  child: Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: Align(alignment: Alignment.bottomLeft, child: Text(c.name, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15))),
-                  ),
+        childAspectRatio: 1.9,
+        children: [for (final c in categoriesIn(CategoryGroup.language)) _LanguageTile(c)],
+      );
+}
+
+class _LanguageTile extends StatelessWidget {
+  const _LanguageTile(this.c);
+  final Category c;
+  @override
+  Widget build(BuildContext context) {
+    final mark = (c.local ?? c.name).characters.take(c.slug == 'english' ? 1 : 2).toString();
+    return Material(
+      borderRadius: BorderRadius.circular(16),
+      clipBehavior: Clip.antiAlias,
+      child: Ink(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(colors: [Color(c.tint.$1).withValues(alpha: 0.55), Color(c.tint.$2), Brand.charcoal], begin: Alignment.topRight, end: Alignment.bottomLeft),
+          border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+          borderRadius: BorderRadius.circular(16),
+        ),
+        child: InkWell(
+          onTap: () => openCategory(context, c),
+          child: Stack(children: [
+            Positioned(
+              right: 10,
+              top: -4,
+              child: Text(mark, style: TextStyle(fontSize: 44, fontWeight: FontWeight.w900, color: Colors.white.withValues(alpha: 0.12))),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(mainAxisAlignment: MainAxisAlignment.end, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(c.name, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 18)),
+                if (c.local != null) Text(c.local!, style: const TextStyle(color: Colors.white60, fontSize: 12)),
+              ]),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+/// Moods or decades as a row of pills with a red dot.
+class CategoryChips extends StatelessWidget {
+  const CategoryChips(this.items, {super.key});
+  final List<Category> items;
+  @override
+  Widget build(BuildContext context) => SizedBox(
+        height: 42,
+        child: ListView.separated(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          itemCount: items.length,
+          separatorBuilder: (_, _) => const SizedBox(width: 8),
+          itemBuilder: (_, i) {
+            final c = items[i];
+            return Material(
+              color: Brand.charcoal,
+              shape: StadiumBorder(side: BorderSide(color: Colors.white.withValues(alpha: 0.1))),
+              child: InkWell(
+                customBorder: const StadiumBorder(),
+                onTap: () => openCategory(context, c),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    Container(width: 7, height: 7, decoration: const BoxDecoration(color: Brand.red, shape: BoxShape.circle)),
+                    const SizedBox(width: 8),
+                    Text(c.name, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+                  ]),
                 ),
               ),
-            ),
-        ],
+            );
+          },
+        ),
       );
+}
+
+/// Every category, grouped as on the website (Search › Browse all).
+class CategoryGrid extends StatelessWidget {
+  const CategoryGrid({super.key});
+  @override
+  Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const LanguageTiles(),
+        const Label('Mood'),
+        CategoryChips([...categoriesIn(CategoryGroup.chart), ...categoriesIn(CategoryGroup.mood)]),
+        const Label('Har daur ke gaane'),
+        CategoryChips(categoriesIn(CategoryGroup.era).toList()),
+        const Label('Live radio'),
+        CategoryChips(categoriesIn(CategoryGroup.radio).toList()),
+      ]);
+}
+
+String _greeting() {
+  final h = DateTime.now().hour;
+  return h < 5 ? 'Good night' : h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
 }
 
 class HomeScreen extends ConsumerWidget {
@@ -137,85 +222,180 @@ class HomeScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final trending = ref.watch(trendingProvider);
-    final playlists = ref.watch(trendingCollectionsProvider);
+    final catalogue = ref.watch(catalogueProvider);
+    final cat = catalogue.value ?? Catalogue.empty;
+    final noCatalogue = !catalogue.isLoading && cat.isEmpty;
+    final fallback = noCatalogue ? ref.watch(trendingProvider) : null;
+    final hits = cat.hits.isNotEmpty ? cat.hits : (cat.row('hindi').isNotEmpty ? cat.row('hindi') : fallback?.value ?? const <Track>[]);
     final recent = ref.watch(libraryProvider.select((l) => l.history)).take(12).toList();
     final demo = ref.watch(demoModeProvider).value ?? false;
 
     return Scaffold(
-      appBar: AppBar(title: const BrandTitle(), titleSpacing: 16),
+      appBar: AppBar(title: const BrandTitle(byline: true), titleSpacing: 16, toolbarHeight: 64),
       body: RefreshIndicator(
-        color: Brand.gold,
+        color: Brand.red,
         onRefresh: () async {
+          ref.invalidate(catalogueProvider);
           ref.invalidate(trendingProvider);
-          ref.invalidate(trendingCollectionsProvider);
-          await ref.read(trendingProvider.future).catchError((_) => <Track>[]);
+          await ref.read(catalogueProvider.future).catchError((_) => Catalogue.empty);
         },
         child: ListView(padding: const EdgeInsets.only(bottom: 24), children: [
-          if (demo)
+          if (demo && noCatalogue)
             Container(
               margin: const EdgeInsets.fromLTRB(16, 4, 16, 0),
               padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(color: Brand.gold.withValues(alpha: 0.15), borderRadius: BorderRadius.circular(12)),
+              decoration: BoxDecoration(color: Brand.red.withValues(alpha: 0.15), borderRadius: BorderRadius.circular(12)),
               child: const Text('Demo mode: showing original SAHU MUSIC sample audio because the live catalogue is unavailable.',
-                  style: TextStyle(color: Brand.goldSoft, fontSize: 13)),
+                  style: TextStyle(color: Brand.redSoft, fontSize: 13)),
             ),
-          Container(
-            margin: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-            padding: const EdgeInsets.all(20),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(22),
-              gradient: const LinearGradient(colors: [Color(0xFF2A2110), Brand.charcoal, Brand.black], begin: Alignment.topLeft, end: Alignment.bottomRight),
-              border: Border.all(color: Brand.gold.withValues(alpha: 0.25)),
-            ),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              RichText(
-                text: const TextSpan(
-                  style: TextStyle(fontSize: 28, fontWeight: FontWeight.w900, height: 1.15, color: Colors.white),
-                  children: [TextSpan(text: 'Har Gaana,\n'), TextSpan(text: 'Ek Jagah.', style: TextStyle(color: Brand.gold))],
-                ),
-              ),
-              const SizedBox(height: 8),
-              const Text('Free music, streamed legally from open platforms.', style: TextStyle(color: Colors.white70, fontSize: 13)),
-              const SizedBox(height: 14),
-              FilledButton.icon(
-                onPressed: trending.value == null || trending.value!.isEmpty ? null : () => playTracks(ref, trending.value!, 0),
-                icon: const Icon(Icons.play_arrow_rounded),
-                label: const Text('Play Hindi hits'),
-              ),
-            ]),
-          ),
+          _Hero(hits: hits),
+          if (hits.isNotEmpty) _TopList(hits.take(5).toList()),
+          if (catalogue.isLoading && hits.isEmpty) const SizedBox(height: 120, child: Center(child: CircularProgressIndicator(color: Brand.red))),
+          if (fallback != null && fallback.hasError)
+            ErrorBox(errorText(fallback.error!), onRetry: () {
+              ref.invalidate(catalogueProvider);
+              ref.invalidate(trendingProvider);
+            }),
+          const SizedBox(height: 18),
+          const LanguageTiles(),
+          const SizedBox(height: 14),
+          CategoryChips([...categoriesIn(CategoryGroup.mood)]),
+          const Label('Har daur ke gaane'),
+          CategoryChips(categoriesIn(CategoryGroup.era).toList()),
           if (recent.isNotEmpty) ...[const SectionHeader('Recently played'), HorizontalTracks(recent)],
-          const SectionHeader('Hindi hits'),
-          trending.when(
-            loading: () => const SizedBox(height: 192, child: Center(child: CircularProgressIndicator(color: Brand.gold))),
-            error: (e, _) => ErrorBox(errorText(e), onRetry: () => ref.invalidate(trendingProvider)),
-            data: (t) => t.isEmpty ? const EmptyBox('No tracks available right now') : HorizontalTracks(t),
-          ),
-          if (AppConfig.youtubeConfigured) const _CategoryRow('bollywood-top'),
-          const _CategoryRow('bollywood-radio'),
-          const SectionHeader('Browse categories'),
-          const CategoryGrid(),
+          if (cat.chart.isNotEmpty) ...[
+            SectionHeader('Trending in India', onSeeAll: () => openCategory(context, categoryBySlug('bollywood-top')!)),
+            HorizontalTracks(cat.chart),
+          ],
+          for (final c in categoriesIn(CategoryGroup.language)) _CategoryRow(c.slug),
           const AdBanner(),
-          const SectionHeader('Trending playlists'),
-          playlists.when(
-            loading: () => const SizedBox(height: 192, child: Center(child: CircularProgressIndicator(color: Brand.gold))),
-            error: (e, _) => ErrorBox(errorText(e), onRetry: () => ref.invalidate(trendingCollectionsProvider)),
-            data: (list) => SizedBox(
-              height: 192,
-              child: ListView.separated(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                itemCount: list.length,
-                separatorBuilder: (_, _) => const SizedBox(width: 14),
-                itemBuilder: (_, i) => _CollectionCard(list[i]),
-              ),
-            ),
-          ),
-          for (final slug in const ['bollywood', 'retro-radio', 'punjabi', 'old-hindi', 'devotional', 'bhakti-radio', 'independent-artists']) _CategoryRow(slug),
+          for (final c in categoriesIn(CategoryGroup.mood)) _CategoryRow(c.slug),
+          for (final c in categoriesIn(CategoryGroup.era)) _CategoryRow(c.slug),
+          for (final c in categoriesIn(CategoryGroup.radio)) _CategoryRow(c.slug),
+          const _Footer(),
         ]),
       ),
     );
+  }
+}
+
+class _Hero extends ConsumerWidget {
+  const _Hero({required this.hits});
+  final List<Track> hits;
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => Container(
+        margin: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+        padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(24),
+          gradient: const RadialGradient(center: Alignment(-0.9, -1), radius: 1.4, colors: [Color(0xFF4A0B0B), Color(0xFF140404), Brand.black]),
+          border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+        ),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+            decoration: BoxDecoration(color: Brand.red.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(99), border: Border.all(color: Brand.red.withValues(alpha: 0.3))),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Container(width: 6, height: 6, decoration: const BoxDecoration(color: Brand.red, shape: BoxShape.circle)),
+              const SizedBox(width: 6),
+              Text(_greeting().toUpperCase(), style: const TextStyle(color: Brand.redSoft, fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: 2)),
+            ]),
+          ),
+          const SizedBox(height: 14),
+          RichText(
+            text: const TextSpan(
+              style: TextStyle(fontSize: 38, fontWeight: FontWeight.w900, height: 1.02, letterSpacing: -1.2, color: Colors.white),
+              children: [
+                TextSpan(text: 'Har Gaana,\nEk '),
+                TextSpan(text: 'Jagah', style: TextStyle(color: Brand.redSoft)),
+                TextSpan(text: '.', style: TextStyle(color: Brand.red)),
+              ],
+            ),
+          ),
+          const SizedBox(height: 10),
+          const Text('Full songs, start to finish. No subscription, no sign-up — just press play.', style: TextStyle(color: Colors.white70, fontSize: 13, height: 1.4)),
+          const SizedBox(height: 16),
+          FilledButton.icon(
+            onPressed: hits.isEmpty ? null : () => playTracks(ref, hits, 0),
+            icon: const Icon(Icons.play_arrow_rounded),
+            label: const Text('Play Hindi hits'),
+          ),
+        ]),
+      );
+}
+
+/// "TOP HINDI THIS WEEK": numbered, most played first.
+class _TopList extends ConsumerWidget {
+  const _TopList(this.tracks);
+  final List<Track> tracks;
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final current = ref.watch(currentTrackProvider).value?.key;
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+      padding: const EdgeInsets.fromLTRB(6, 12, 6, 6),
+      decoration: BoxDecoration(color: Brand.charcoal, borderRadius: BorderRadius.circular(20), border: Border.all(color: Colors.white.withValues(alpha: 0.07))),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Padding(
+          padding: EdgeInsets.fromLTRB(12, 0, 12, 6),
+          child: Text('TOP HINDI THIS WEEK', style: TextStyle(color: Brand.muted, fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: 2)),
+        ),
+        for (var i = 0; i < tracks.length; i++)
+          InkWell(
+            borderRadius: BorderRadius.circular(12),
+            onTap: () => playTracks(ref, tracks, i),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              child: Row(children: [
+                SizedBox(width: 22, child: Text('${i + 1}', style: const TextStyle(color: Brand.muted, fontWeight: FontWeight.w800, fontSize: 15))),
+                Artwork(tracks[i].artwork, size: 42, radius: 8),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(tracks[i].title, maxLines: 1, overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14, color: current == tracks[i].key ? Brand.red : Colors.white)),
+                    Text(tracks[i].artist, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Brand.muted, fontSize: 12)),
+                  ]),
+                ),
+                Icon(current == tracks[i].key ? Icons.graphic_eq_rounded : Icons.play_circle_fill_rounded, color: current == tracks[i].key ? Brand.red : Colors.white24, size: 28),
+              ]),
+            ),
+          ),
+      ]),
+    );
+  }
+}
+
+class _Footer extends StatelessWidget {
+  const _Footer();
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.fromLTRB(16, 28, 16, 8),
+        child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+          const CreatorPhoto(size: 26),
+          const SizedBox(width: 8),
+          RichText(
+            text: const TextSpan(style: TextStyle(color: Colors.white60, fontSize: 12, fontWeight: FontWeight.w600), children: [
+              TextSpan(text: 'Built by '),
+              TextSpan(text: builtBy, style: TextStyle(color: Brand.red, fontWeight: FontWeight.w800)),
+            ]),
+          ),
+        ]),
+      );
+}
+
+class _CategoryRow extends ConsumerWidget {
+  const _CategoryRow(this.slug);
+  final String slug;
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final c = categoryBySlug(slug)!;
+    final tracks = ref.watch(_categoryRowProvider(slug)).value;
+    if (tracks == null || tracks.isEmpty) return const SizedBox.shrink(); // nothing real → show nothing
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      SectionHeader(c.name, subtitle: c.local, onSeeAll: () => openCategory(context, c)),
+      HorizontalTracks(tracks.take(20).toList()),
+    ]);
   }
 }
 
@@ -236,21 +416,6 @@ class _CollectionCard extends StatelessWidget {
           ]),
         ),
       );
-}
-
-class _CategoryRow extends ConsumerWidget {
-  const _CategoryRow(this.slug);
-  final String slug;
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final c = categories.firstWhere((x) => x.slug == slug);
-    final tracks = ref.watch(_categoryRowProvider(slug)).value;
-    if (tracks == null || tracks.isEmpty) return const SizedBox.shrink(); // nothing real → show nothing
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      SectionHeader(c.name, onSeeAll: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => CategoryScreen(c)))),
-      HorizontalTracks(tracks),
-    ]);
-  }
 }
 
 // ── Search ──────────────────────────────────────────────────────────
@@ -299,14 +464,22 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
       });
       return;
     }
+    // instant: songs from the website's catalogue whose name or singer has the words typed
+    final pool = ref.read(catalogueProvider).value?.pool ?? const <Track>[];
+    final local = rankSearch(query, searchCatalogue(pool, query));
     setState(() {
       _query = query;
-      _loading = true;
+      _tracks = local;
+      _artists = [];
+      _collections = [];
+      _loading = local.isEmpty;
       _error = null;
     });
     final music = ref.read(musicServiceProvider);
     try {
-      final tracks = await music.searchTracks(query, userSearch: true);
+      final remote = await music.searchTracks(query, userSearch: true).catchError((Object e) => local.isEmpty ? throw e : <Track>[]);
+      final seen = <String>{};
+      final tracks = rankSearch(query, [...local, ...remote].where((t) => seen.add(t.key)).toList());
       final artists = await music.searchArtists(query).catchError((_) => <Artist>[]);
       final collections = await music.searchCollections(query).catchError((_) => <Collection>[]);
       if (run != _run || !mounted) return;
@@ -356,7 +529,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         ),
         Expanded(
           child: _loading
-              ? const Center(child: CircularProgressIndicator(color: Brand.gold))
+              ? const Center(child: CircularProgressIndicator(color: Brand.red))
               : _error != null
                   ? Center(child: ErrorBox(_error!, onRetry: () => _search(_ctrl.text)))
                   : _query.isEmpty
@@ -429,8 +602,8 @@ class LibraryScreen extends ConsumerWidget {
         appBar: AppBar(
           title: const Text('Your Library'),
           bottom: const TabBar(
-            indicatorColor: Brand.gold,
-            labelColor: Brand.gold,
+            indicatorColor: Brand.red,
+            labelColor: Brand.red,
             unselectedLabelColor: Colors.white70,
             tabs: [Tab(text: 'Playlists'), Tab(text: 'Favourites'), Tab(text: 'History')],
           ),
@@ -441,22 +614,22 @@ class LibraryScreen extends ConsumerWidget {
               width: double.infinity,
               margin: const EdgeInsets.fromLTRB(16, 12, 16, 0),
               padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(color: Brand.gold.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(12)),
+              decoration: BoxDecoration(color: Brand.red.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(12)),
               child: Text(
                 AppConfig.backendConfigured
                     ? 'Guest mode: your library is saved on this device. Log in from Settings to sync it.'
                     : 'Guest mode: your library is saved on this device.',
-                style: const TextStyle(color: Brand.goldSoft, fontSize: 13),
+                style: const TextStyle(color: Brand.redSoft, fontSize: 13),
               ),
             ),
           Expanded(
             child: !lib.ready
-                ? const Center(child: CircularProgressIndicator(color: Brand.gold))
+                ? const Center(child: CircularProgressIndicator(color: Brand.red))
                 : TabBarView(children: [
                     // Playlists
                     ListView(padding: const EdgeInsets.only(bottom: 24), children: [
                       ListTile(
-                        leading: const CircleAvatar(backgroundColor: Brand.gold, child: Icon(Icons.add_rounded, color: Brand.black)),
+                        leading: const CircleAvatar(backgroundColor: Brand.red, child: Icon(Icons.add_rounded, color: Colors.white)),
                         title: const Text('New playlist', style: TextStyle(fontWeight: FontWeight.w700)),
                         onTap: () async {
                           final ctrl = TextEditingController();
@@ -530,7 +703,7 @@ class SettingsScreen extends ConsumerWidget {
 
     Widget header(String t) => Padding(
           padding: const EdgeInsets.fromLTRB(16, 20, 16, 6),
-          child: Text(t.toUpperCase(), style: const TextStyle(color: Brand.gold, fontWeight: FontWeight.w800, letterSpacing: 2, fontSize: 12)),
+          child: Text(t.toUpperCase(), style: const TextStyle(color: Brand.red, fontWeight: FontWeight.w800, letterSpacing: 2, fontSize: 12)),
         );
 
     return Scaffold(
@@ -549,14 +722,14 @@ class SettingsScreen extends ConsumerWidget {
           )
         else
           const ListTile(
-            leading: Icon(Icons.info_outline_rounded, color: Brand.gold),
+            leading: Icon(Icons.info_outline_rounded, color: Brand.red),
             title: Text('Guest mode'),
             subtitle: Text('Accounts are not configured in this build. Build with API_BASE_URL set to your SAHU MUSIC website to enable login (see README).',
                 style: TextStyle(color: Brand.muted)),
           ),
         header('Playback'),
         SwitchListTile(
-          activeThumbColor: Brand.gold,
+          activeThumbColor: Brand.red,
           title: const Text('Autoplay next song'),
           subtitle: const Text('Keep playing through the queue', style: TextStyle(color: Brand.muted)),
           value: s.autoplayNext,
@@ -565,7 +738,7 @@ class SettingsScreen extends ConsumerWidget {
         if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) const _BackgroundPlayTile(),
         header('Advertising'),
         SwitchListTile(
-          activeThumbColor: Brand.gold,
+          activeThumbColor: Brand.red,
           title: const Text('Show ads'),
           subtitle: Text(
             AppConfig.adsEnabled ? 'Banner ads help keep SAHU MUSIC free. They never interrupt playback.' : 'Ads are disabled in this build, so none are shown.',
@@ -589,7 +762,7 @@ class SettingsScreen extends ConsumerWidget {
           builder: (_, snap) => ListTile(
             leading: const LogoMark(size: 40),
             title: Text('${Brand.name} ${snap.data?.version ?? ''}'),
-            subtitle: const Text(Brand.tagline, style: TextStyle(color: Brand.gold)),
+            subtitle: const Text(Brand.tagline, style: TextStyle(color: Brand.red)),
           ),
         ),
         ListTile(
@@ -601,7 +774,7 @@ class SettingsScreen extends ConsumerWidget {
         const Padding(
           padding: EdgeInsets.symmetric(horizontal: 16),
           child: Text(
-            'Music is streamed from Audius, an open platform where artists share their own work, through its official free API. '
+            'Film songs play in YouTube’s official player; other songs stream from Audius, the Internet Archive and live radio stations through their official free APIs. '
             'Only tracks whose provider confirms streaming permission can be played. Audio is streamed, never stored. '
             'We never scrape Spotify, YouTube or JioSaavn.',
             style: TextStyle(color: Brand.muted, fontSize: 13, height: 1.5),
@@ -651,7 +824,7 @@ class _BackgroundPlayTileState extends State<_BackgroundPlayTile> with WidgetsBi
   Widget build(BuildContext context) {
     final free = _free;
     return ListTile(
-      leading: Icon(free == false ? Icons.battery_alert_rounded : Icons.battery_full_rounded, color: free == false ? const Color(0xFFFCA5A5) : Brand.gold),
+      leading: Icon(free == false ? Icons.battery_alert_rounded : Icons.battery_full_rounded, color: free == false ? const Color(0xFFFCA5A5) : Brand.red),
       title: const Text('Keep playing with the screen off'),
       subtitle: Text(
         free == null

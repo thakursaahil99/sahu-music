@@ -31,6 +31,8 @@ class SahuAudioHandler extends BaseAudioHandler with SeekHandler {
   bool autoplayNext = true;
   void Function(Track t)? onTrackStarted;
   void Function(String message)? onError;
+  /// Songs like this one, to keep playing when the queue ends (from the website's catalogue).
+  List<Track> Function(Track current, List<Track> queue)? moreLikeThis;
 
   final _tracksCtrl = StreamController<List<Track>>.broadcast();
   final _currentCtrl = StreamController<Track?>.broadcast();
@@ -156,6 +158,16 @@ class SahuAudioHandler extends BaseAudioHandler with SeekHandler {
       do {
         next = _rng.nextInt(_tracks.length);
       } while (next == _index);
+    }
+    if (next >= _tracks.length && playbackState.value.repeatMode != AudioServiceRepeatMode.all && current != null) {
+      // the queue has ended: carry on with songs like this one
+      final more = (moreLikeThis?.call(current!, _tracks) ?? const <Track>[]).where((t) => canPlay(t) && !t.video).take(10).toList();
+      if (more.isNotEmpty) {
+        _tracks = [..._tracks, ...more];
+        _publishQueue();
+        await _load(_index + 1);
+        return;
+      }
     }
     if (next >= _tracks.length) {
       if (playbackState.value.repeatMode == AudioServiceRepeatMode.all || !auto) {
