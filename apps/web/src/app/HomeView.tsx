@@ -208,7 +208,34 @@ function PrefetchCategories() {
       setTimeout(() => idle(next), 120);
     };
     const start = setTimeout(() => idle(next), 600);
+    // Next prefetches a page's data, not its code: the category page's script chunks were only
+    // downloaded after the tap (0.5-1.3 s on a busy phone). Read them from one built category page
+    // and let the browser fetch them into its cache when it is idle.
+    const code = setTimeout(
+      () =>
+        idle(() => {
+          fetch(`/genre/${slugs[0]}/index.txt`)
+            .then((r) => (r.ok ? r.text() : ''))
+            .then((text) => {
+              if (stopped) return;
+              const have = new Set([...document.querySelectorAll('script[src]')].map((s) => new URL((s as HTMLScriptElement).src).pathname));
+              // the page data names its chunks as "static/chunks/….js" (served under /_next/)
+              const chunks = new Set((text.match(/"static\/chunks\/[A-Za-z0-9_\-/%.]+?\.js"/g) ?? []).map((m) => `/_next/${m.slice(1, -1)}`));
+              for (const path of chunks) {
+                if (have.has(path)) continue;
+                const link = document.createElement('link');
+                link.rel = 'prefetch';
+                link.as = 'script';
+                link.href = path;
+                document.head.appendChild(link);
+              }
+            })
+            .catch(() => undefined);
+        }),
+      900,
+    );
     return () => {
+      clearTimeout(code);
       stopped = true;
       clearTimeout(start);
     };
