@@ -221,6 +221,9 @@ export function CategoryTile({ category }: { category: Category }) {
           ref={img.ref}
           src={src}
           alt=""
+          // lazy: without it React preloads every tile's photo with the page (23 on Home), which held
+          // the page's own scripts back by 2-3 s, so taps did nothing at first
+          loading="lazy"
           decoding="async"
           onLoad={img.onLoad}
           onError={img.onError}
