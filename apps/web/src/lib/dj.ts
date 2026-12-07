@@ -1,6 +1,7 @@
 import { AudiusProvider } from '@sahu/api';
 import type { Track } from '@sahu/models';
 import { env } from './config';
+import { loadApi as loadYouTubeApi, type YTPlayer } from './engines';
 
 const audius = new AudiusProvider({ appName: env.audiusAppName });
 const sourceCache = new Map<string, Promise<string[]>>();
@@ -30,8 +31,10 @@ export function audioSources(track: Track): Promise<string[]> {
  *   deck B: <audio> → low shelf → mid peak → high shelf → channel fader → crossfader B ┘
  *
  * Each deck also has an analyser (level meter). Only sources that allow other sites to read their
- * audio (CORS) can go through Web Audio: Audius does (Access-Control-Allow-Origin: *). YouTube songs
- * play in YouTube's own player and radio streams do not allow it, so they are not offered in DJ mode.
+ * audio (CORS) can go through Web Audio: Audius does (Access-Control-Allow-Origin: *).
+ * Other songs still play on a deck, outside Web Audio, with volume / crossfader / seek but no EQ:
+ *   YouTube songs → YtDeck (YouTube's official IFrame player, shown on the deck)
+ *   other full songs (Jamendo, Archive…) → PlainDeck (an ordinary <audio> element)
  * Audio is streamed, never stored.
  */
 
@@ -44,6 +47,7 @@ export function audioContext(): AudioContext {
     const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     ctx = new Ctx({ latencyHint: 'interactive' });
     master = ctx.createGain();
+    master.gain.value = masterLevel;
     master.connect(ctx.destination);
   }
   if (ctx.state === 'suspended') void ctx.resume();
@@ -51,8 +55,10 @@ export function audioContext(): AudioContext {
 }
 
 export function setMasterVolume(v: number): void {
-  audioContext();
-  master!.gain.value = Math.max(0, Math.min(1.2, v));
+  masterLevel = Math.max(0, Math.min(1.2, v));
+  for (const d of outsideDecks) d.applyVolume();
+  if (!ctx) return; // no Web Audio deck yet: it picks the level up when it is made
+  master!.gain.value = masterLevel;
 }
 
 /** Equal-power crossfader: position 0 = only A, 1 = only B, 0.5 = both at full. */
@@ -65,12 +71,51 @@ export function crossfadeGains(pos: number): [number, number] {
 
 export type EqBand = 'low' | 'mid' | 'high';
 
-/** True when DJ mode can play this song (full song, from a source whose audio the page may read). */
-export function djPlayable(t: Track): boolean {
+/** True when the page may read this song's audio (CORS): full EQ, meters and a real waveform. */
+export function djMixable(t: Track): boolean {
   return t.provider === 'audius' && !t.video && !t.live && !t.preview && !!t.streamUrl;
 }
 
-export class Deck {
+/** True when a deck can play this song at all: any full song (YouTube, Audius, Jamendo, Archive…), not radio or 30-second previews. */
+export function djPlayable(t: Track): boolean {
+  if (t.live || t.preview || t.provider === 'demo') return false;
+  if (t.video) return !!t.providerTrackId;
+  return !!t.streamUrl;
+}
+
+/** Which kind of deck plays a song: Web Audio (full mixer), YouTube's player, or a plain audio element. */
+export type DeckKind = 'audio' | 'youtube' | 'plain';
+export function deckKindFor(t: Track): DeckKind {
+  return t.video ? 'youtube' : djMixable(t) ? 'audio' : 'plain';
+}
+
+/** What DJ mode needs from a deck, whatever plays the song. */
+export interface DjDeck {
+  readonly kind: DeckKind;
+  track: Track | null;
+  cue: number;
+  onFail: (() => void) | null;
+  load(track: Track): void;
+  play(): Promise<void>;
+  pause(): void;
+  readonly playing: boolean;
+  readonly position: number;
+  readonly duration: number;
+  seek(t: number): void;
+  setRate(rate: number, keyLock: boolean): void;
+  setEq(band: EqBand, db: number): void;
+  setVolume(v: number): void;
+  setCrossfade(g: number): void;
+  bands(): { low: number; mid: number; high: number };
+  level(): number;
+}
+
+/* Decks outside Web Audio (YouTube, plain audio) set their own volume: fader × crossfader × master. */
+let masterLevel = 0.9;
+const outsideDecks = new Set<{ applyVolume(): void }>();
+
+export class Deck implements DjDeck {
+  readonly kind = 'audio' as const;
   readonly el: HTMLAudioElement;
   private readonly source: MediaElementAudioSourceNode;
   private readonly eq: Record<EqBand, BiquadFilterNode>;
@@ -211,6 +256,217 @@ export class Deck {
   }
 }
 
+const quiet = { low: 0, mid: 0, high: 0 };
+
+/** Volume for a deck outside Web Audio: the browser / YouTube cap it at 100 %. */
+function outsideVolume(fader: number, xfade: number): number {
+  return Math.max(0, Math.min(1, fader * xfade * masterLevel));
+}
+
+/**
+ * A deck for songs whose audio the page may not read (Jamendo, Archive…): an ordinary <audio>
+ * element. Pitch and key lock work; EQ cannot (it needs the raw audio).
+ */
+export class PlainDeck implements DjDeck {
+  readonly kind = 'plain' as const;
+  readonly el = new Audio();
+  track: Track | null = null;
+  cue = 0;
+  onFail: (() => void) | null = null;
+  private fader = 0.85;
+  private xf = 1;
+
+  constructor() {
+    this.el.preload = 'auto';
+    this.el.addEventListener('error', () => this.el.getAttribute('src') && this.onFail?.());
+    outsideDecks.add(this);
+  }
+  applyVolume(): void {
+    this.el.volume = outsideVolume(this.fader, this.xf);
+  }
+  load(track: Track): void {
+    this.track = track;
+    this.cue = 0;
+    this.el.src = track.streamUrl;
+    this.el.load();
+  }
+  async play(): Promise<void> {
+    this.applyVolume();
+    await this.el.play();
+  }
+  pause(): void {
+    this.el.pause();
+  }
+  get playing(): boolean {
+    return !this.el.paused && !this.el.ended;
+  }
+  get position(): number {
+    return this.el.currentTime || 0;
+  }
+  get duration(): number {
+    return Number.isFinite(this.el.duration) ? this.el.duration : this.track?.duration || 0;
+  }
+  seek(t: number): void {
+    const d = this.duration;
+    this.el.currentTime = Math.max(0, d ? Math.min(d - 0.05, t) : t);
+  }
+  setRate(rate: number, keyLock: boolean): void {
+    this.el.preservesPitch = keyLock;
+    this.el.playbackRate = Math.max(0.5, Math.min(1.5, rate));
+  }
+  setEq(): void {}
+  setVolume(v: number): void {
+    this.fader = Math.max(0, Math.min(1, v));
+    this.applyVolume();
+  }
+  setCrossfade(g: number): void {
+    this.xf = g;
+    this.applyVolume();
+  }
+  bands() {
+    return quiet;
+  }
+  /** The audio cannot be measured: the meter shows the level the faders send out. */
+  level(): number {
+    return this.playing ? outsideVolume(this.fader, this.xf) * 0.8 : 0;
+  }
+}
+
+const YT_PLAYING = 1;
+const YT_BUFFERING = 3;
+
+/**
+ * A deck for YouTube songs: YouTube's official IFrame player, shown on the deck (YouTube's rules
+ * require the player to stay visible). Volume, crossfader, seek and cue work through the player;
+ * EQ, pitch and a real waveform do not (YouTube's audio cannot be read or changed by the page).
+ */
+export class YtDeck implements DjDeck {
+  readonly kind = 'youtube' as const;
+  track: Track | null = null;
+  cue = 0;
+  onFail: (() => void) | null = null;
+  private player: YTPlayer | null = null;
+  private job: Promise<YTPlayer> | null = null;
+  private state = -1;
+  private fader = 0.85;
+  private xf = 1;
+  private loadedId: string | null = null;
+
+  /** `hostId`: the element on the deck the player is drawn in. */
+  constructor(private readonly hostId: string) {
+    outsideDecks.add(this);
+  }
+
+  private ensure(): Promise<YTPlayer> {
+    this.job ??= loadYouTubeApi()
+      .then(
+        (YT) =>
+          new Promise<YTPlayer>((resolve, reject) => {
+            const host = document.getElementById(this.hostId);
+            if (!host) return reject(new Error('deck video area missing'));
+            const mount = document.createElement('div');
+            host.replaceChildren(mount);
+            const p = new YT.Player(mount, {
+              width: '100%',
+              height: '100%',
+              playerVars: { playsinline: 1, rel: 0, modestbranding: 1, disablekb: 1, origin: window.location.origin },
+              events: {
+                onReady: () => {
+                  this.player = p;
+                  this.applyVolume();
+                  resolve(p);
+                },
+                onStateChange: (e: { data: number }) => (this.state = e.data),
+                onError: () => {
+                  this.state = -1;
+                  this.onFail?.();
+                },
+              },
+            });
+          }),
+      )
+      .catch((e: Error) => {
+        this.job = null;
+        throw e;
+      });
+    return this.job;
+  }
+
+  /** Start YouTube's player before the first song, so loading one is quick. */
+  prepare(): void {
+    this.ensure().catch(() => undefined);
+  }
+
+  applyVolume(): void {
+    if (!this.player) return;
+    this.player.unMute?.();
+    this.player.setVolume(Math.round(outsideVolume(this.fader, this.xf) * 100));
+  }
+
+  load(track: Track): void {
+    this.track = track;
+    this.cue = 0;
+    this.state = -1;
+    this.ensure()
+      .then((p) => {
+        if (this.track !== track) return;
+        this.loadedId = track.providerTrackId;
+        p.cueVideoById(track.providerTrackId);
+      })
+      .catch(() => this.onFail?.());
+  }
+  async play(): Promise<void> {
+    const track = this.track;
+    const p = await this.ensure();
+    if (!track || this.track !== track) return;
+    this.applyVolume();
+    if (this.loadedId !== track.providerTrackId) {
+      this.loadedId = track.providerTrackId;
+      p.loadVideoById(track.providerTrackId);
+    } else p.playVideo();
+    this.state = YT_BUFFERING;
+  }
+  pause(): void {
+    this.player?.pauseVideo();
+  }
+  /** Counts a song that is still buffering after play as playing, so auto mix does not give up. */
+  get playing(): boolean {
+    return this.state === YT_PLAYING || this.state === YT_BUFFERING;
+  }
+  get position(): number {
+    return this.player?.getCurrentTime() || 0;
+  }
+  get duration(): number {
+    return this.player?.getDuration() || this.track?.duration || 0;
+  }
+  seek(t: number): void {
+    const d = this.duration;
+    this.player?.seekTo(Math.max(0, d ? Math.min(d - 0.5, t) : t), true);
+  }
+  setRate(): void {}
+  setEq(): void {}
+  setVolume(v: number): void {
+    this.fader = Math.max(0, Math.min(1, v));
+    this.applyVolume();
+  }
+  setCrossfade(g: number): void {
+    this.xf = g;
+    this.applyVolume();
+  }
+  bands() {
+    return quiet;
+  }
+  level(): number {
+    return this.state === YT_PLAYING ? outsideVolume(this.fader, this.xf) * 0.8 : 0;
+  }
+  destroy(): void {
+    outsideDecks.delete(this);
+    this.player?.destroy();
+    this.player = null;
+    this.job = null;
+  }
+}
+
 /** A song's waveform: loudness of the bass, mids and highs, `perSec` columns per second (each 0–1). */
 export interface Waveform {
   perSec: number;
@@ -238,7 +494,7 @@ export function waveformOf(track: Track): Promise<Waveform | null> {
     const timer = setTimeout(() => ctrl.abort(), 40_000);
     job = (async () => {
       try {
-        if (!djPlayable(track) || (track.duration && track.duration > 15 * 60)) return null;
+        if (!djMixable(track) || (track.duration && track.duration > 15 * 60)) return null;
         let bytes: ArrayBuffer | null = null;
         for (const url of await audioSources(track)) {
           const res = await fetch(url, { mode: 'cors', signal: ctrl.signal }).catch(() => null);

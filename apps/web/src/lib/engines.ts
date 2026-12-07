@@ -181,7 +181,9 @@ export class AudioEngine implements Engine {
 
 // ── YouTube IFrame player ────────────────────────────────────────────
 /* Minimal typing of the parts of the IFrame API we use. */
-interface YTPlayer {
+export interface YTPlayer {
+  setPlaybackRate?(r: number): void;
+  unMute?(): void;
   loadVideoById(id: string): void;
   cueVideoById(id: string): void;
   playVideo(): void;
@@ -208,7 +210,7 @@ declare global {
 export const YT_HOST_ID = 'sahu-yt-host';
 
 let apiPromise: Promise<YTNamespace> | null = null;
-function loadApi(): Promise<YTNamespace> {
+export function loadApi(): Promise<YTNamespace> {
   if (window.YT?.Player) return Promise.resolve(window.YT);
   if (apiPromise) return apiPromise;
   apiPromise = new Promise<YTNamespace>((resolve, reject) => {

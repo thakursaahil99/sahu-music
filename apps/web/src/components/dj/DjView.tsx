@@ -5,7 +5,7 @@ import { trackKey, type Track } from '@sahu/models';
 import { formatDuration, sanitizeQuery } from '@sahu/shared';
 import { Artwork } from '@/components/Artwork';
 import { Icon } from '@/components/icons';
-import { crossfadeGains, Deck, djPlayable, setMasterVolume, sketchWaveform, waveformOf, type EqBand, type Waveform } from '@/lib/dj';
+import { crossfadeGains, Deck, deckKindFor, djPlayable, PlainDeck, setMasterVolume, sketchWaveform, waveformOf, YtDeck, type DeckKind, type DjDeck, type EqBand, type Waveform } from '@/lib/dj';
 import { useDebounced } from '@/lib/hooks';
 import { music } from '@/lib/music';
 import { usePlayer } from '@/lib/player';
@@ -38,7 +38,9 @@ const noLive: Live = { pos: 0, dur: 0, playing: false, level: 0, cue: 0 };
 
 export function DjView() {
   const player = usePlayer();
-  const decks = useRef<Partial<Record<Side, Deck>>>({});
+  /** The deck each side plays right now; `pool` keeps every kind made so far for reuse. */
+  const decks = useRef<Partial<Record<Side, DjDeck>>>({});
+  const pool = useRef<Record<Side, Partial<Record<DeckKind, DjDeck>>>>({ A: {}, B: {} });
   const [ui, setUi] = useState<Record<Side, DeckUi>>({ A: emptyDeck(), B: emptyDeck() });
   const [live, setLive] = useState<Record<Side, Live>>({ A: noLive, B: noLive });
   const [xfade, setXfade] = useState(0.5);
@@ -50,21 +52,32 @@ export function DjView() {
   /** The last waveform column measured live on each deck. */
   const measured = useRef<Record<Side, number>>({ A: -1, B: -1 });
 
-  /** A deck's audio is created on the first tap (browsers only start sound after a user action). */
-  const deck = useCallback((side: Side): Deck => {
-    let d = decks.current[side];
+  /**
+   * The deck that plays this kind of song on one side, made on the first tap (browsers only start
+   * sound after a user action) and set to the side's faders. Becomes the side's active deck.
+   */
+  const deck = useCallback((side: Side, kind: DeckKind): DjDeck => {
+    let d = pool.current[side][kind];
     if (!d) {
-      d = new Deck();
-      const u = uiRef.current[side];
-      d.setVolume(u.volume);
-      d.setRate(1 + u.pitch / 100, u.keyLock);
-      (Object.keys(u.eq) as EqBand[]).forEach((b) => d!.setEq(b, u.eq[b]));
-      const [ga, gb] = crossfadeGains(xfadeRef.current);
-      d.setCrossfade(side === 'A' ? ga : gb);
-      d.onFail = () => setNotice(`Deck ${side}: this song could not be loaded from any Audius server. Try another one.`);
-      decks.current[side] = d;
+      d = kind === 'audio' ? new Deck() : kind === 'youtube' ? new YtDeck(`dj-yt-${side}`) : new PlainDeck();
+      d.onFail = () =>
+        setNotice(
+          kind === 'youtube'
+            ? `Deck ${side}: YouTube would not play this video here (the owner may block other sites). Try another one.`
+            : `Deck ${side}: this song could not be loaded. Try another one.`,
+        );
+      pool.current[side][kind] = d;
       setMasterVolume(masterRef.current);
     }
+    const u = uiRef.current[side];
+    d.setVolume(u.volume);
+    d.setRate(1 + u.pitch / 100, u.keyLock);
+    (Object.keys(u.eq) as EqBand[]).forEach((b) => d!.setEq(b, u.eq[b]));
+    const [ga, gb] = crossfadeGains(xfadeRef.current);
+    d.setCrossfade(side === 'A' ? ga : gb);
+    const was = decks.current[side];
+    if (was && was !== d) was.pause();
+    decks.current[side] = d;
     return d;
   }, []);
   const xfadeRef = useRef(xfade);
@@ -94,7 +107,7 @@ export function DjView() {
       for (const side of SIDES) {
         const d = decks.current[side];
         const u = uiRef.current[side];
-        if (!d || !d.playing || !u.wave || u.waveReal) continue;
+        if (!d || d.kind !== 'audio' || !d.playing || !u.wave || u.waveReal) continue;
         const i = Math.floor(d.position * u.wave.perSec);
         const prev = measured.current[side];
         const from = prev >= 0 && i > prev && i - prev < 20 ? prev + 1 : i;
@@ -119,7 +132,11 @@ export function DjView() {
   // leaving DJ mode stops the decks
   useEffect(
     () => () => {
-      for (const d of Object.values(decks.current)) d?.pause();
+      for (const side of SIDES)
+        for (const d of Object.values(pool.current[side])) {
+          d?.pause();
+          if (d instanceof YtDeck) d.destroy();
+        }
     },
     [],
   );
@@ -128,7 +145,7 @@ export function DjView() {
 
   const load = useCallback(
     (side: Side, track: Track) => {
-      const d = deck(side);
+      const d = deck(side, deckKindFor(track));
       d.pause();
       d.load(track);
       const sketch = sketchWaveform(track, track.duration);
@@ -143,8 +160,8 @@ export function DjView() {
   );
 
   const togglePlay = async (side: Side) => {
-    const d = deck(side);
-    if (!d.track) return;
+    const d = decks.current[side];
+    if (!d?.track) return;
     if (d.playing) d.pause();
     else {
       if (player.isPlaying) player.toggle(); // the normal player stops while you DJ
@@ -239,11 +256,15 @@ export function DjView() {
   );
 
   function applyDeck(side: Side, p: Partial<DeckUi>) {
-    const d = deck(side);
+    // an empty side only keeps the setting; the deck picks it up when a song is loaded
+    const d = decks.current[side];
     const next = { ...uiRef.current[side], ...p };
-    if (p.volume !== undefined) d.setVolume(p.volume);
-    if (p.pitch !== undefined || p.keyLock !== undefined) d.setRate(1 + next.pitch / 100, next.keyLock);
-    if (p.eq) (Object.keys(p.eq) as EqBand[]).forEach((b) => d.setEq(b, p.eq![b]));
+    if (d) {
+      if (p.volume !== undefined) d.setVolume(p.volume);
+      if (p.pitch !== undefined || p.keyLock !== undefined) d.setRate(1 + next.pitch / 100, next.keyLock);
+      if (p.eq) (Object.keys(p.eq) as EqBand[]).forEach((b) => d.setEq(b, p.eq![b]));
+    }
+    uiRef.current = { ...uiRef.current, [side]: next };
     patch(side, p);
   }
 }
@@ -266,6 +287,7 @@ function DeckPanel({
   onChange: (p: Partial<DeckUi>) => void;
 }) {
   const t = ui.track;
+  const kind: DeckKind = t ? deckKindFor(t) : 'audio';
   const dur = live.dur || t?.duration || 0;
   // a record spins at 33⅓ rpm: 200 degrees per second of music
   const angle = (live.pos * 200) % 360;
@@ -297,11 +319,24 @@ function DeckPanel({
       <div className="mt-2 h-8 overflow-hidden rounded-lg bg-black/60 ring-1 ring-white/10">
         <OverviewWave wave={ui.wave} position={live.pos} duration={dur} cue={live.cue} onSeek={onSeek} label={`Deck ${side} position`} />
       </div>
-      <p className="mt-1 text-right text-[10px] text-white/35">{t ? (ui.waveReal ? 'Waveform from the song’s audio' : 'Played part measured live from the audio · the rest is a sketch') : ' '}</p>
+      <p className="mt-1 text-right text-[10px] text-white/35">{t
+          ? kind === 'youtube'
+            ? 'YouTube song · waveform is a sketch · tap it to jump'
+            : kind === 'plain'
+              ? 'This source does not share its audio · waveform is a sketch'
+              : ui.waveReal
+                ? 'Waveform from the song’s audio'
+                : 'Played part measured live from the audio · the rest is a sketch'
+          :' '}</p>
 
       <div className="mt-2 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4">
+        {/* YouTube songs play in YouTube's own player, shown here in place of the record (it has to stay visible) */}
+        <div className={kind === 'youtube' ? 'aspect-video w-full overflow-hidden rounded-2xl bg-black ring-1 ring-white/10' : 'hidden'}>
+          <div id={`dj-yt-${side}`} className="h-full w-full [&>iframe]:h-full [&>iframe]:w-full" />
+        </div>
         {/* the platter: a spinning record; drag it round to scratch / jog through the song */}
         <div
+          hidden={kind === 'youtube'}
           ref={platter}
           role="slider"
           aria-label={`Deck ${side} jog wheel`}
@@ -353,8 +388,10 @@ function DeckPanel({
             value={ui.pitch}
             onChange={(e) => onChange({ pitch: Number(e.target.value) })}
             onDoubleClick={() => onChange({ pitch: 0 })}
+            disabled={kind === 'youtube'}
+            title={kind === 'youtube' ? 'YouTube’s player cannot change pitch' : undefined}
             aria-label={`Deck ${side} pitch`}
-            className="dj-vfader h-36"
+            className="dj-vfader h-36 disabled:opacity-30"
           />
           <span className="font-mono text-xs tabular-nums text-white">{ui.pitch > 0 ? '+' : ''}{ui.pitch.toFixed(1)}%</span>
           <button type="button" onClick={() => onChange({ keyLock: !ui.keyLock })} className={`rounded-md px-2 py-0.5 text-[10px] font-bold ${ui.keyLock ? 'bg-pulse text-white' : 'bg-white/10 text-white/60'}`} aria-pressed={ui.keyLock}>
@@ -378,11 +415,19 @@ function DeckPanel({
         </button>
       </div>
 
-      <div className="mt-4 grid grid-cols-3 gap-2">
-        {(['high', 'mid', 'low'] as EqBand[]).map((b) => (
-          <EqKnob key={b} band={b} value={ui.eq[b]} onChange={(v) => onChange({ eq: { ...ui.eq, [b]: v } })} side={side} />
-        ))}
-      </div>
+      {kind === 'audio' ? (
+        <div className="mt-4 grid grid-cols-3 gap-2">
+          {(['high', 'mid', 'low'] as EqBand[]).map((b) => (
+            <EqKnob key={b} band={b} value={ui.eq[b]} onChange={(v) => onChange({ eq: { ...ui.eq, [b]: v } })} side={side} />
+          ))}
+        </div>
+      ) : (
+        <p className="mt-4 rounded-2xl bg-black/30 px-3 py-3 text-center text-[11px] leading-relaxed text-white/50 ring-1 ring-white/[0.06]">
+          {kind === 'youtube'
+            ? 'YouTube song: volume, crossfader, cue and seek work. EQ and pitch need the raw audio, which YouTube does not share.'
+            : 'This source does not share its raw audio: volume, crossfader, pitch, cue and seek work, EQ does not.'}
+        </p>
+      )}
     </section>
   );
 }
@@ -494,6 +539,12 @@ function Mixer({
   );
 }
 
+function SourceTag({ track }: { track: Track }) {
+  const kind = deckKindFor(track);
+  const [label, cls] = kind === 'youtube' ? ['YouTube', 'bg-pulse/20 text-pulse'] : kind === 'audio' ? ['Mixer', 'bg-white/15 text-white/80'] : ['Audio', 'bg-white/[0.07] text-white/55'];
+  return <span className={`mr-1.5 rounded px-1.5 py-px text-[9px] font-extrabold uppercase tracking-wider ${cls}`}>{label}</span>;
+}
+
 /** Songs to put on the decks: built rows first, then whatever you search. */
 function Library({ onLoad, loaded }: { onLoad: (side: Side, t: Track) => void; loaded: (Track | null)[] }) {
   const [text, setText] = useState('');
@@ -509,7 +560,7 @@ function Library({ onLoad, loaded }: { onLoad: (side: Side, t: Track) => void; l
         if (!c) return;
         const seen = new Set<string>();
         const all = [...(c.hits ?? []), ...Object.values(c.rows ?? {}).flat()].filter((t) => djPlayable(t) && music.isTrackPlayable(t) && !seen.has(trackKey(t)) && !!seen.add(trackKey(t)));
-        setBuilt(all.slice(0, 80));
+        setBuilt(all.slice(0, 120));
       })
       .catch(() => undefined);
   }, []);
@@ -522,8 +573,8 @@ function Library({ onLoad, loaded }: { onLoad: (side: Side, t: Track) => void; l
     let alive = true;
     setBusy(true);
     music
-      .searchTracks(q, { limit: 40 }, { exclude: ['youtube', 'archive', 'radio'] })
-      .then((list) => alive && setFound(list.filter(djPlayable)))
+      .searchTracks(q, { limit: 40 }, { exclude: ['radio'] })
+      .then((list) => alive && setFound(list.filter((t) => djPlayable(t) && music.isTrackPlayable(t))))
       .catch(() => alive && setFound([]))
       .finally(() => alive && setBusy(false));
     return () => {
@@ -539,7 +590,9 @@ function Library({ onLoad, loaded }: { onLoad: (side: Side, t: Track) => void; l
         <h2 className="font-display text-xl font-bold text-white">Songs</h2>
         <input type="search" value={text} onChange={(e) => setText(e.target.value)} placeholder="Search songs to mix…" aria-label="Search songs to mix" maxLength={80} className="input max-w-sm" />
       </div>
-      <p className="mt-1 text-xs text-white/40">DJ mode mixes full songs from Audius. YouTube songs play only in YouTube’s own player and radio stations cannot be mixed, so they are not listed here.</p>
+      <p className="mt-1 text-xs text-white/40">
+        Any full song can go on either deck, and both decks can play at the same time. Songs marked MIXER get the full mixer (EQ, real waveform); YouTube songs play in YouTube’s player on the deck with volume, crossfader and seek.
+      </p>
       <ul className="mt-3 divide-y divide-white/[0.06]">
         {busy && <li className="py-6 text-center text-sm text-white/50">Searching…</li>}
         {!busy && list.length === 0 && <li className="py-6 text-center text-sm text-white/50">{found ? 'No songs found that can be mixed.' : 'Loading songs…'}</li>}
@@ -550,6 +603,7 @@ function Library({ onLoad, loaded }: { onLoad: (side: Side, t: Track) => void; l
               <div className="min-w-0 flex-1">
                 <p className={`truncate text-sm font-semibold ${onDeck.has(trackKey(t)) ? 'text-pulse' : 'text-white'}`}>{t.title}</p>
                 <p className="truncate text-xs text-white/50">
+                  <SourceTag track={t} />
                   {t.artist}
                   {t.duration ? ` · ${formatDuration(t.duration)}` : ''}
                 </p>
