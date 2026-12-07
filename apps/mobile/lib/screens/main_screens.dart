@@ -450,7 +450,26 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
 
   void _onChanged(String raw) {
     _debounce?.cancel();
+    _showLocal(raw); // instant: the website's songs on the phone, no network
     _debounce = Timer(const Duration(milliseconds: 450), () => _search(raw));
+  }
+
+  /// Songs from the catalogue on the phone whose name or singer has the words typed, at once.
+  void _showLocal(String raw) {
+    final q = raw.replaceAll(RegExp(r'[\x00-\x1F\x7F]'), ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
+    if (q.length < 2) return;
+    final pool = ref.read(catalogueProvider).value?.pool ?? const <Track>[];
+    final local = rankSearch(q, searchCatalogue(pool, q));
+    if (local.isEmpty) return;
+    setState(() {
+      _query = q;
+      _tracks = local;
+      _artists = [];
+      _collections = [];
+      _loading = false;
+      _error = null;
+      _hasMore = false;
+    });
   }
 
   Future<void> _search(String raw) async {
