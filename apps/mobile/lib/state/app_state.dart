@@ -12,6 +12,7 @@ import '../models.dart';
 import '../services/audio_handler.dart';
 import '../services/backend.dart';
 import '../services/catalogue.dart';
+import '../services/mixes.dart';
 import '../services/music_api.dart';
 import '../services/sources.dart';
 
@@ -319,6 +320,7 @@ class LibraryNotifier extends Notifier<LibraryState> {
   }
 
   void addHistory(Track t) {
+    recordPlay(ref.read(prefsProvider), t); // counts the play for "Made for you"
     _set(state.copyWith(history: [t, ...state.history.where((h) => h.key != t.key)].take(_historyMax).toList()));
     if (_persistable(t)) _send('history/add', {'track': t.toJson()});
   }
@@ -377,3 +379,35 @@ class LibraryNotifier extends Notifier<LibraryState> {
 }
 
 final libraryProvider = NotifierProvider<LibraryNotifier, LibraryState>(LibraryNotifier.new);
+
+/// "Made for you" mixes (services/mixes.dart). Rebuilt whenever a song is played (the history
+/// changes) or the website's catalogue arrives; saved on the phone, so they keep growing.
+class MixesNotifier extends Notifier<List<Mix>> {
+  @override
+  List<Mix> build() {
+    final prefs = ref.read(prefsProvider);
+    final history = ref.watch(libraryProvider.select((l) => l.history));
+    final pool = ref.watch(catalogueProvider).value?.pool ?? const <Track>[];
+    final taste = loadTaste(prefs);
+    // songs in the (signed-in) history that this phone has not counted yet
+    var changed = false;
+    for (final t in history) {
+      if (!skipForTaste(t) && !taste.containsKey(t.key)) {
+        taste[t.key] = Played(t, 1, 0);
+        changed = true;
+      }
+    }
+    if (changed) saveTaste(prefs, taste);
+    final saved = loadSavedMixes(prefs);
+    final next = mergeMixes(draftMixes(taste, pool), saved);
+    saveMixes(prefs, SavedMixes(next, saved.hidden));
+    return next;
+  }
+
+  void remove(String id) {
+    hideMix(ref.read(prefsProvider), id);
+    ref.invalidateSelf();
+  }
+}
+
+final mixesProvider = NotifierProvider<MixesNotifier, List<Mix>>(MixesNotifier.new);

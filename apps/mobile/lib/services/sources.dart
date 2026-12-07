@@ -302,11 +302,21 @@ class YoutubeProvider with _NoCollections implements MusicProvider {
     return out;
   }
 
-  /// Costs 100 quota units: only used for searches the listener typed.
+  /// YouTube's page tokens per search: page n+1 can only be asked for after page n.
+  final _pageTokens = <String, List<String>>{};
+  static final _tokenOk = RegExp(r'^[A-Za-z0-9_-]{1,200}$');
+
+  /// Costs 100 quota units: only used for searches the listener typed. 50 songs per page;
+  /// "Load more" asks for the next page (another 100 units).
   @override
   Future<List<Track>> searchTracks(String query, {int limit = 20, int offset = 0}) async {
-    if (!configured || offset > 0) return [];
+    if (!configured) return [];
+    final pageNo = offset ~/ 50;
+    final tokens = _pageTokens[query] ?? [''];
+    if (pageNo >= tokens.length) return []; // the page before was not loaded, or there are no more
+    final token = tokens[pageNo];
     final s = await _get('/search', {
+      if (token.isNotEmpty) 'pageToken': token,
       'part': 'snippet',
       'type': 'video',
       'videoEmbeddable': 'true',
@@ -318,7 +328,17 @@ class YoutubeProvider with _NoCollections implements MusicProvider {
       'maxResults': '50',
       'q': query,
     });
-    final ids = (((s as Map?)?['items'] as List?) ?? const [])
+    final next = (s as Map?)?['nextPageToken'];
+    if (next is String && _tokenOk.hasMatch(next)) {
+      if (tokens.length == pageNo + 1) {
+        tokens.add(next);
+      } else {
+        tokens[pageNo + 1] = next;
+      }
+      _pageTokens[query] = tokens;
+      if (_pageTokens.length > 50) _pageTokens.remove(_pageTokens.keys.first);
+    }
+    final ids = ((s?['items'] as List?) ?? const [])
         .map((i) => ((i as Map)['id'] as Map?)?['videoId'])
         .whereType<String>()
         .where(_id.hasMatch)

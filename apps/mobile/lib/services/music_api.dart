@@ -380,10 +380,18 @@ List<Track> rankSearch(String query, List<Track> tracks) {
   final q = normalizeText(query);
   final words = q.split(' ').where((w) => w.isNotEmpty).toList();
   if (words.isEmpty) return tracks;
-  final scored = <(Track, double, double, int)>[];
+  final scored = <(Track, double, double, int, int)>[];
   for (var i = 0; i < tracks.length; i++) {
     final t = tracks[i];
     final title = normalizeText(t.title);
+    // 3: the title starts with what was typed (a half-typed last word counts), 2: it contains it, 1: the rest
+    final tier = (t.duration > 0 && t.duration < 45)
+        ? 1
+        : (title == q || title.startsWith(q))
+            ? 3
+            : ' $title '.contains(' $q ')
+                ? 2
+                : 1;
     final titleBag = title.split(' ').where((w) => w.isNotEmpty).toList();
     final allBag = _tokens('${t.title} ${t.artist} ${t.tags ?? ''}');
     final inTitle = words.where((w) => _wordHits(w, titleBag)).length / words.length;
@@ -406,11 +414,13 @@ List<Track> rankSearch(String query, List<Track> tracks) {
     } else if (t.duration > 0 && t.duration < 60) {
       score -= 15;
     }
-    scored.add((t, score, matched, i));
+    scored.add((t, score, matched, i, tier));
   }
   final best = scored.fold<double>(0, (m, s) => max(m, s.$3));
   final keep = best >= 1 ? scored.where((s) => s.$3 >= 0.5).toList() : best > 0 ? scored.where((s) => s.$3 > 0).toList() : scored;
   keep.sort((a, b) {
+    final t = b.$5.compareTo(a.$5);
+    if (t != 0) return t;
     final c = b.$2.compareTo(a.$2);
     return c != 0 ? c : a.$4.compareTo(b.$4);
   });

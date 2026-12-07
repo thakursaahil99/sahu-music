@@ -15,6 +15,7 @@ import '../state/app_state.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'detail_screens.dart';
+import 'mixes_screen.dart';
 import 'onboarding_auth.dart';
 
 // ── Shell: bottom navigation + mini player ──────────────────────────
@@ -262,6 +263,7 @@ class HomeScreen extends ConsumerWidget {
           CategoryChips([...categoriesIn(CategoryGroup.mood)]),
           const Label('Har daur ke gaane'),
           CategoryChips(categoriesIn(CategoryGroup.era).toList()),
+          const MixesRow(),
           if (recent.isNotEmpty) ...[const SectionHeader('Recently played'), HorizontalTracks(recent)],
           if (cat.chart.isNotEmpty) ...[
             SectionHeader('Trending in India', onSeeAll: () => openCategory(context, categoryBySlug('bollywood-top')!)),
@@ -435,6 +437,9 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   List<Artist> _artists = [];
   List<Collection> _collections = [];
   int _run = 0;
+  int _offset = 0;
+  bool _hasMore = false;
+  bool _moreLoading = false;
 
   @override
   void dispose() {
@@ -474,6 +479,9 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
       _collections = [];
       _loading = local.isEmpty;
       _error = null;
+      _offset = 0;
+      _hasMore = false;
+      _moreLoading = false;
     });
     final music = ref.read(musicServiceProvider);
     try {
@@ -488,6 +496,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         _artists = artists;
         _collections = collections;
         _loading = false;
+        _hasMore = remote.isNotEmpty;
       });
     } catch (e) {
       if (run != _run || !mounted) return;
@@ -496,6 +505,42 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         _loading = false;
       });
     }
+  }
+
+  /// The next songs: asks for the next page (up to three) until at least 20 new songs came back,
+  /// because most of a YouTube page can be covers, lyric videos or songs already shown.
+  Future<void> _loadMore() async {
+    if (_moreLoading || _query.isEmpty) return;
+    final run = _run;
+    final query = _query;
+    setState(() => _moreLoading = true);
+    final music = ref.read(musicServiceProvider);
+    final seen = _tracks.map((t) => t.key).toSet();
+    final fresh = <Track>[];
+    var ended = false;
+    for (var n = 0; n < 3; n++) {
+      _offset += 50;
+      List<Track> page;
+      try {
+        page = await music.searchTracks(query, offset: _offset, userSearch: true);
+      } catch (_) {
+        ended = true;
+        break;
+      }
+      if (run != _run || !mounted) return;
+      if (page.isEmpty) {
+        ended = true;
+        break;
+      }
+      fresh.addAll(page.where((t) => seen.add(t.key)));
+      if (fresh.length >= 20) break;
+    }
+    if (run != _run || !mounted) return;
+    setState(() {
+      _tracks = [..._tracks, ...fresh];
+      _hasMore = !ended && fresh.isNotEmpty;
+      _moreLoading = false;
+    });
   }
 
   @override
@@ -566,6 +611,15 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                               ],
                               if (_tracks.isNotEmpty) const SectionHeader('Songs'),
                               for (var i = 0; i < _tracks.length; i++) TrackTile(track: _tracks[i], list: _tracks, index: i),
+                              if (_hasMore)
+                                Padding(
+                                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
+                                  child: Center(
+                                    child: _moreLoading
+                                        ? const SizedBox(width: 28, height: 28, child: CircularProgressIndicator(color: Brand.red, strokeWidth: 3))
+                                        : OutlinedButton.icon(onPressed: _loadMore, icon: const Icon(Icons.expand_more_rounded), label: const Text('Load more songs')),
+                                  ),
+                                ),
                               if (_collections.isNotEmpty) ...[
                                 const SectionHeader('Playlists & albums'),
                                 SizedBox(
