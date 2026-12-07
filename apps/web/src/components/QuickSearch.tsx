@@ -2,14 +2,21 @@
 
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { rankSearch } from '@sahu/api';
 import { trackKey, type Track } from '@sahu/models';
 import { sanitizeQuery } from '@sahu/shared';
 import { useDebounced } from '@/lib/hooks';
 import { useLibrary } from '@/lib/library';
 import { music } from '@/lib/music';
 import { usePlayer } from '@/lib/player';
+import { useBuiltSongs } from '@/lib/related';
 import { Artwork } from './Artwork';
 import { Icon } from './icons';
+
+const dedupe = (list: Track[]) => {
+  const seen = new Set<string>();
+  return list.filter((t) => !seen.has(trackKey(t)) && !!seen.add(trackKey(t)));
+};
 
 /** Same page size as the search page, so its first answer is already in the cache when it opens. */
 const PAGE = { offset: 0, limit: 50 };
@@ -38,11 +45,15 @@ export function QuickSearch() {
   const boxRef = useRef<HTMLFormElement>(null);
   const listId = useId();
   const query = sanitizeQuery(useDebounced(text, 170));
+  // the site's own songs for instant matches, loaded the first time the box is used
+  const [used, setUsed] = useState(false);
+  const pool = useBuiltSongs(used);
+  const typedNow = sanitizeQuery(text);
 
   const quick = useMemo(
-    () => (query.length >= 2 ? music.quickMatches(query, SHOWN, [...favorites, ...history.map((h) => h.track)]) : []),
+    () => (typedNow.length >= 2 ? music.quickMatches(typedNow, SHOWN, [...favorites, ...history.map((h) => h.track), ...pool]) : []),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [query],
+    [typedNow, pool],
   );
 
   useEffect(() => {
@@ -97,7 +108,11 @@ export function QuickSearch() {
   // the same words ("arij" → "arijit"), the previous songs, dimmed — never songs of an unrelated query.
   const fresh = resultsFor === query && results.length > 0;
   const related = !!resultsFor && (query.startsWith(resultsFor) || resultsFor.startsWith(query));
-  const queue = fresh ? results : quick.length ? quick : related ? results : [];
+  const queue = useMemo(
+    () => (fresh ? dedupe(rankSearch(query, [...quick, ...results])) : quick.length ? quick : related ? results : []),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [fresh, quick, results, query, related],
+  );
   const stale = !fresh && !quick.length && queue.length > 0;
   const songs = queue.slice(0, SHOWN);
   const typed = sanitizeQuery(text);
@@ -138,7 +153,10 @@ export function QuickSearch() {
           setText(e.target.value);
           setOpen(true);
         }}
-        onFocus={() => setOpen(true)}
+        onFocus={() => {
+          setOpen(true);
+          setUsed(true);
+        }}
         onKeyDown={(e) => {
           if (e.key === 'Escape') {
             if (showList) {

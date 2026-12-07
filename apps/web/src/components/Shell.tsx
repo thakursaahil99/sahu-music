@@ -34,16 +34,9 @@ function useDemoMode(): boolean {
   return demo;
 }
 
-function InstallButton({ className = '', iconOnly = false }: { className?: string; iconOnly?: boolean }) {
+function InstallButton({ className = '' }: { className?: string }) {
   const { canInstall, install } = usePwaInstall();
   if (!canInstall) return null;
-  if (iconOnly) {
-    return (
-      <button type="button" onClick={() => void install()} className={`icon-btn text-pulse ${className}`} aria-label="Install SAHU MUSIC">
-        <Icon name="plus" size={20} />
-      </button>
-    );
-  }
   return (
     <button type="button" onClick={() => void install()} className={`btn-outline whitespace-nowrap !px-4 !py-2 ${className}`}>
       <Icon name="download" size={16} /> Install app
@@ -196,7 +189,7 @@ export function Shell({ children }: { children: ReactNode }) {
                   <Icon name="search" size={20} />
                 </Link>
               )}
-              <InstallButton iconOnly />
+              {/* installing: the banner on Home and the Get the app page (no room for a button here) */}
               <Link href="/download" className="icon-btn text-white/80" aria-label="Get the app">
                 <Icon name="download" size={20} />
               </Link>

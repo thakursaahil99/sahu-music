@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { similarTracks } from '@sahu/api';
 import type { Track } from '@sahu/models';
 import { music } from './music';
@@ -23,6 +24,23 @@ export function builtSongs(): Promise<Track[]> {
       return [];
     });
   return catalogue;
+}
+
+/**
+ * The site's own songs for instant search (no network once loaded). Loads when `on` turns true,
+ * e.g. when the search page opens or the search box gets focus.
+ */
+export function useBuiltSongs(on = true): Track[] {
+  const [songs, setSongs] = useState<Track[]>([]);
+  useEffect(() => {
+    if (!on) return;
+    let alive = true;
+    void builtSongs().then((list) => alive && setSongs(list));
+    return () => {
+      alive = false;
+    };
+  }, [on]);
+  return songs;
 }
 
 const cache = new Map<string, Track[]>();

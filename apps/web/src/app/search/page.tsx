@@ -2,6 +2,7 @@
 
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useMemo, useState } from 'react';
+import { rankSearch } from '@sahu/api';
 import { trackKey, type Track } from '@sahu/models';
 import { CATEGORIES, sanitizeQuery } from '@sahu/shared';
 import { Artwork } from '@/components/Artwork';
@@ -12,6 +13,7 @@ import { useAsync, useDebounced, usePaged } from '@/lib/hooks';
 import { useLibrary } from '@/lib/library';
 import { music, visibleCategories, youtubeEnabled } from '@/lib/music';
 import { usePlayer } from '@/lib/player';
+import { useBuiltSongs } from '@/lib/related';
 
 /** The best match, big (desktop): one tap plays it. */
 function TopResult({ track, list }: { track: Track; list: Track[] }) {
@@ -38,13 +40,15 @@ function TopResult({ track, list }: { track: Track; list: Track[] }) {
   );
 }
 
-function Results({ query }: { query: string }) {
+function Results({ query, typed }: { query: string; typed: string }) {
   const { history, favorites } = useLibrary();
-  // Instant answers from songs already seen in this session, your history and favourites.
+  // Instant answers, no network: your favourites and history, songs seen in this visit and every
+  // song the site was built with (loaded when the search page opens).
+  const pool = useBuiltSongs();
   const quick = useMemo(
-    () => music.quickMatches(query, 6, [...favorites, ...history.map((h) => h.track)]),
+    () => music.quickMatches(typed.length >= 2 ? typed : query, 12, [...favorites, ...history.map((h) => h.track), ...pool]),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [query],
+    [typed, query, pool],
   );
   // Songs from the fast sources are shown as soon as they arrive; slower sources are merged in after.
   const tracks = usePaged<Track>(
@@ -61,8 +65,16 @@ function Results({ query }: { query: string }) {
   const collections = useAsync(() => music.searchCollections(settled, { limit: 10 }), [settled]);
   const artistsLoading = artists.loading || settled !== query;
   const collectionsLoading = collections.loading || settled !== query;
-  const showQuick = tracks.loading && quick.length > 0;
-  const songs = showQuick ? quick : tracks.items;
+  // instant matches while the live search runs, and for the letters typed since it started
+  const showQuick = (tracks.loading || typed !== query) && quick.length > 0;
+  // when the live results are in, the instant ones stay among them (ranked together); songs from
+  // "Load more" are added below, so the list never jumps
+  const songs = useMemo(() => {
+    if (showQuick) return quick;
+    const first = rankSearch(query, [...quick, ...tracks.items.slice(0, 50)]);
+    const seen = new Set<string>();
+    return [...first, ...tracks.items.slice(50)].filter((t) => !seen.has(trackKey(t)) && !!seen.add(trackKey(t)));
+  }, [showQuick, quick, query, tracks.items]);
   // The top result is the most likely tap: open its song while the listener reads the list.
   const { warm } = usePlayer();
   const top = tracks.loading ? undefined : tracks.items[0];
@@ -174,7 +186,7 @@ function SearchInner() {
       </form>
 
       {query.length >= 2 ? (
-        <Results query={query} />
+        <Results query={query} typed={sanitizeQuery(text)} />
       ) : (
         <>
         <Section title="Popular searches">

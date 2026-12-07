@@ -8,6 +8,7 @@ import { ERAS, getCategory, LANGUAGES } from '@sahu/shared';
 import { AdSlot } from '@/components/AdSlot';
 import { Artwork } from '@/components/Artwork';
 import { Icon } from '@/components/icons';
+import { InstallBanner } from '@/components/InstallBanner';
 import { MixesSection } from '@/components/Mixes';
 import { RadioDeck } from '@/components/RadioDeck';
 import { QuickTile, TrackCard, useWarm } from '@/components/tracks';
@@ -243,19 +244,104 @@ function PrefetchCategories() {
   return null;
 }
 
-/** Hindi film songs by decade, 1930s to today. */
+/** The decades' songs (/eras.json), loaded once per visit. */
+let erasJob: Promise<Record<string, Track[]>> | null = null;
+function loadEras(): Promise<Record<string, Track[]>> {
+  erasJob ??= fetch('/eras.json')
+    .then((r) => (r.ok ? r.json() : { rows: {} }))
+    .then((j: { rows?: Record<string, Track[]> }) => j.rows ?? {})
+    .catch(() => {
+      erasJob = null;
+      return {};
+    });
+  return erasJob;
+}
+
+/**
+ * Hindi film songs by decade, 1930s to today. A tap opens the decade's songs right here, at once
+ * (they are loaded in the background after the page opens); "See all" opens its page. Before the
+ * page's scripts run, a tap simply opens the decade's page.
+ */
 function DecadeChips() {
+  const router = useRouter();
+  const [open, setOpen] = useState<string | null>(null);
+  const [eras, setEras] = useState<Record<string, Track[]> | null>(null);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    // after the page has settled, so it never competes with the page itself
+    const t = setTimeout(() => void loadEras().then(setEras), 1200);
+    return () => clearTimeout(t);
+  }, []);
+
+  const choose = (slug: string) => {
+    if (open === slug) return setOpen(null);
+    setOpen(slug);
+    if (!eras) {
+      void loadEras().then((rows) => {
+        setEras(rows);
+        if (!rows[slug]?.length) setFailed(true);
+      });
+    }
+  };
+
+  const cat = open ? ERAS.find((c) => c.slug === open) : null;
+  const songs = open && eras ? (eras[open] ?? []) : null;
+  const empty = !!open && !!eras && songs?.length === 0 && !failed;
+  useEffect(() => {
+    // nothing built for this decade: its own page loads the songs
+    if (empty && open) router.push(`/genre/${open}`);
+  }, [empty, open, router]);
+
   return (
     <section aria-label="Songs by decade" className="mb-8">
       <h2 className="mb-3 text-sm font-bold uppercase tracking-[0.2em] text-white/60">Har daur ke gaane</h2>
       <nav className="no-scrollbar swipe-fade -mx-4 flex gap-2 overflow-x-auto px-4 md:-mx-6 md:px-6 lg:-mx-8 lg:px-8">
         {ERAS.map((c) => (
-          <Link key={c.slug} href={`/genre/${c.slug}`} className="chip whitespace-nowrap">
+          <Link
+            key={c.slug}
+            href={`/genre/${c.slug}`}
+            prefetch={false}
+            aria-pressed={open === c.slug}
+            onPointerDown={() => void loadEras()}
+            onClick={(e) => {
+              if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return; // new tab: the page
+              e.preventDefault();
+              choose(c.slug);
+            }}
+            className={`chip whitespace-nowrap ${open === c.slug ? '!bg-white !text-ink' : ''}`}
+          >
             <span className="h-2 w-2 rounded-full bg-pulse shadow-[0_0_8px_#ff2d2d]" aria-hidden="true" />
             {c.name}
           </Link>
         ))}
       </nav>
+      {cat && (
+        <div className="mt-4 animate-fade-up">
+          <div className="mb-2.5 flex items-end justify-between gap-3">
+            <div className="min-w-0">
+              <p className="font-display text-lg font-bold text-white">{cat.name}</p>
+              <p className="truncate text-xs text-white/50">{cat.blurb}</p>
+            </div>
+            <Link href={`/genre/${cat.slug}`} className="inline-flex shrink-0 items-center gap-0.5 rounded-full px-2 py-1 text-[13px] font-bold text-white/60 hover:text-white">
+              See all <Icon name="chevronRight" size={15} />
+            </Link>
+          </div>
+          {songs && songs.length > 0 ? (
+            <Row>
+              {songs.map((t, i) => (
+                <TrackCard key={trackKey(t)} track={t} list={songs} index={i} />
+              ))}
+            </Row>
+          ) : failed ? (
+            <p className="text-sm text-white/60">
+              Could not load the songs. <Link href={`/genre/${cat.slug}`} className="font-semibold text-pulse">Open the {cat.name} page</Link>
+            </p>
+          ) : (
+            <CardSkeletonRow />
+          )}
+        </div>
+      )}
     </section>
   );
 }
@@ -283,6 +369,7 @@ export function HomeView({ snapshot }: { snapshot: HomeSnapshot | null }) {
     <>
       <PrefetchCategories />
       <Hero hits={trending.data} loading={trending.loading} />
+      <InstallBanner />
       <LanguagePicker />
       <MoodChips />
       <DecadeChips />
