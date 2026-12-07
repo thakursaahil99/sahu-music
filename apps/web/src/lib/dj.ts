@@ -351,6 +351,8 @@ export class YtDeck implements DjDeck {
   private fader = 0.85;
   private xf = 1;
   private loadedId: string | null = null;
+  private wantPlay = false;
+  private retried = false;
 
   /** `hostId`: the element on the deck the player is drawn in. */
   constructor(private readonly hostId: string) {
@@ -379,6 +381,15 @@ export class YtDeck implements DjDeck {
                 onStateChange: (e: { data: number }) => (this.state = e.data),
                 onError: () => {
                   this.state = -1;
+                  // one more try with a fresh load of the video (a cued video sometimes refuses to start)
+                  const t = this.track;
+                  if (t && this.wantPlay && !this.retried) {
+                    this.retried = true;
+                    this.loadedId = t.providerTrackId;
+                    p.loadVideoById(t.providerTrackId);
+                    this.state = YT_BUFFERING;
+                    return;
+                  }
                   this.onFail?.();
                 },
               },
@@ -407,6 +418,8 @@ export class YtDeck implements DjDeck {
     this.track = track;
     this.cue = 0;
     this.state = -1;
+    this.wantPlay = false;
+    this.retried = false;
     this.ensure()
       .then((p) => {
         if (this.track !== track) return;
@@ -417,6 +430,7 @@ export class YtDeck implements DjDeck {
   }
   async play(): Promise<void> {
     const track = this.track;
+    this.wantPlay = true;
     const p = await this.ensure();
     if (!track || this.track !== track) return;
     this.applyVolume();
@@ -427,6 +441,7 @@ export class YtDeck implements DjDeck {
     this.state = YT_BUFFERING;
   }
   pause(): void {
+    this.wantPlay = false;
     this.player?.pauseVideo();
   }
   /** Counts a song that is still buffering after play as playing, so auto mix does not give up. */
