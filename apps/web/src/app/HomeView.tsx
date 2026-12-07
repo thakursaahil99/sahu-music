@@ -195,23 +195,22 @@ function PrefetchCategories() {
   useEffect(() => {
     const conn = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
     if (conn?.saveData) return;
-    // the decades and languages are small (about 20 KB each): all at once, at the first moment.
-    // The moods follow one by one.
-    const first = [...ERAS, ...LANGUAGES].map((c) => c.slug);
+    // One page at a time, when the browser is idle, so it never competes with the home page
+    // itself or with a tap: decades first, then languages and moods.
+    const slugs = [...ERAS, ...LANGUAGES].map((c) => c.slug).concat(MOODS);
+    const idle = (fn: () => void): ReturnType<typeof setTimeout> =>
+      'requestIdleCallback' in window ? (window.requestIdleCallback(fn, { timeout: 1500 }) as unknown as ReturnType<typeof setTimeout>) : setTimeout(fn, 200);
     let i = 0;
-    let timer: ReturnType<typeof setTimeout>;
+    let stopped = false;
     const next = () => {
-      if (i >= MOODS.length) return;
-      router.prefetch(`/genre/${MOODS[i++]}`);
-      timer = setTimeout(next, 150);
+      if (stopped || i >= slugs.length) return;
+      router.prefetch(`/genre/${slugs[i++]}`);
+      setTimeout(() => idle(next), 120);
     };
-    const start = setTimeout(() => {
-      first.forEach((slug) => router.prefetch(`/genre/${slug}`));
-      timer = setTimeout(next, 300);
-    }, 100);
+    const start = setTimeout(() => idle(next), 600);
     return () => {
+      stopped = true;
       clearTimeout(start);
-      clearTimeout(timer);
     };
   }, [router]);
   return null;

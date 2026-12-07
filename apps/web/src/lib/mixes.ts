@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { trackKey, type HistoryEntry, type Track } from '@sahu/models';
 import { draftMixes, mergeMixes, type Mix, type Saved, type Taste } from './mix-logic';
 import { readLocal, writeLocal } from './hooks';
@@ -69,6 +69,7 @@ export function useMixes(history: HistoryEntry[]): { mixes: Mix[]; ready: boolea
   const [mixes, setMixes] = useState<Mix[]>([]);
   const [ready, setReady] = useState(false);
   const [tick, setTick] = useState(0);
+  const first = useRef(true);
 
   // saved mixes show at once; a play or a delete anywhere in the app rebuilds them
   useEffect(() => {
@@ -92,13 +93,16 @@ export function useMixes(history: HistoryEntry[]): { mixes: Mix[]; ready: boolea
         }
       }
       if (changed) writeLocal(TASTE_KEY, taste);
+      // fewer than three songs played: no mix can be made, so the big song list is not downloaded
+      if (Object.keys(taste.songs).length < 3) return;
       const pool = await builtSongs();
       if (!alive) return;
       const saved = loadSaved();
       const next = mergeMixes(draftMixes(taste, pool), saved);
       writeLocal(MIXES_KEY, { mixes: next, hidden: saved.hidden });
       setMixes(next);
-    }, 700);
+    }, first.current ? 3500 : 700); // on page load: after the page and its first taps, not during them
+    first.current = false;
     return () => {
       alive = false;
       clearTimeout(timer);
