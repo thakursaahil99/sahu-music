@@ -19,6 +19,7 @@ const NAV: { href: string; label: string; icon: IconName }[] = [
   { href: '/', label: 'Home', icon: 'home' },
   { href: '/explore', label: 'Explore', icon: 'compass' },
   { href: '/search', label: 'Search', icon: 'search' },
+  { href: '/dj', label: 'DJ', icon: 'music' },
   { href: '/library', label: 'Library', icon: 'library' },
 ];
 
@@ -157,6 +158,9 @@ export function Shell({ children }: { children: ReactNode }) {
             <Link href="/library?tab=history" className={sideLink}>
               <Icon name="clock" size={18} /> History
             </Link>
+            <Link href="/mixes" className={`${sideLink} ${isActive("/mixes") || isActive("/mix") ? "!text-pulse" : ""}`}>
+              <Icon name="music" size={18} /> Made for you
+            </Link>
             <Link href="/library?tab=playlists" className={sideLink}>
               <Icon name="queue" size={18} /> Playlists
             </Link>
@@ -253,7 +257,7 @@ export function Shell({ children }: { children: ReactNode }) {
 
       {/* Phone bottom navigation: a floating bar */}
       <nav className="pb-safe glass relative z-30 mt-1.5 border-t border-white/[0.07] md:hidden" aria-label="Main">
-        <div className="grid grid-cols-4 px-2 pb-1 pt-1.5">
+        <div className="grid grid-cols-5 px-1 pb-1 pt-1.5">
           {NAV.map((n) => {
             const on = isActive(n.href);
             return (

@@ -7,6 +7,7 @@ import { ERAS, getCategory, LANGUAGES } from '@sahu/shared';
 import { AdSlot } from '@/components/AdSlot';
 import { Artwork } from '@/components/Artwork';
 import { Icon } from '@/components/icons';
+import { MixesSection } from '@/components/Mixes';
 import { RadioDeck } from '@/components/RadioDeck';
 import { QuickTile, TrackCard, useWarm } from '@/components/tracks';
 import { CardSkeletonRow, CategoryTile, CollectionCard, EmptyState, ErrorState, LazyMount, Row, Section } from '@/components/ui';
@@ -225,6 +226,7 @@ export function HomeView({ snapshot }: { snapshot: HomeSnapshot | null }) {
       <LanguagePicker />
       <MoodChips />
       <DecadeChips />
+      <MixesSection />
 
       {recent.length > 0 && (
         <Section title="Jump back in" subtitle="Your recently played songs" href="/library?tab=history">

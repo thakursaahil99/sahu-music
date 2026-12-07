@@ -6,6 +6,7 @@ import { validateTitle } from '@sahu/shared';
 import { useAuth } from './auth';
 import { readLocal, writeLocal } from './hooks';
 import { api } from './backend';
+import { recordPlay } from './mixes';
 import { useToast } from './toast';
 
 /**
@@ -139,6 +140,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     (t: Track) => {
       const key = trackKey(t);
       const playedAt = new Date().toISOString();
+      recordPlay(t); // the taste behind "Made for you" keeps counting beyond the 100-song history
       apply((s) => ({ ...s, history: [{ track: t, playedAt }, ...s.history.filter((h) => trackKey(h.track) !== key)].slice(0, HISTORY_MAX) }));
       if (remote && persistable(t)) {
         run(api('POST', 'history/add', { track: t }));

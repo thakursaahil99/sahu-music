@@ -11,7 +11,7 @@ import { music } from './music';
 let catalogue: Promise<Track[]> | null = null;
 
 /** Every song the site was built with (loaded once per visit). */
-function builtSongs(): Promise<Track[]> {
+export function builtSongs(): Promise<Track[]> {
   catalogue ??= fetch('/catalogue.json', { cache: 'force-cache' })
     .then((r) => (r.ok ? r.json() : null))
     .then((c: { hits?: Track[]; chart?: Track[]; rows?: Record<string, Track[]> } | null) => {

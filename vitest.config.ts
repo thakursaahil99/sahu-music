@@ -11,5 +11,5 @@ export default defineConfig({
       '@sahu/api': p('./packages/api/src/index.ts'),
     },
   },
-  test: { include: ['packages/**/test/**/*.test.ts'], environment: 'node' },
+  test: { include: ['packages/**/test/**/*.test.ts', 'apps/web/src/**/*.test.ts'], environment: 'node' },
 });

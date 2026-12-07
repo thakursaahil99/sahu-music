@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useState } from 'react';
 import { Artwork } from '@/components/Artwork';
 import { Icon } from '@/components/icons';
+import { MixesGrid } from '@/components/Mixes';
 import { TrackList } from '@/components/tracks';
 import { ConfigNotice, EmptyState, ListSkeleton, PageHeader, Segmented } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
@@ -76,6 +77,7 @@ function LibraryInner() {
         <ListSkeleton />
       ) : tab === 'playlists' ? (
         <>
+          <MixesGrid />
           <form
             className="mb-6 flex max-w-lg gap-2"
             onSubmit={async (e) => {
