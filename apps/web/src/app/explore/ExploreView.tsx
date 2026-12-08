@@ -8,6 +8,7 @@ import { LoadMore, TrackList } from '@/components/tracks';
 import { CardSkeletonRow, CategoryTile, CollectionCard, EmptyState, ErrorState, ListSkeleton, PageHeader, Row, Section, Segmented } from '@/components/ui';
 import { useAsync, usePaged } from '@/lib/hooks';
 import { music, visibleCategories } from '@/lib/music';
+import { SingersSection } from '@/components/Singers';
 import { usePlayer } from '@/lib/player';
 
 const TIMES = [
@@ -46,6 +47,8 @@ export function ExploreView({ built }: { built?: { at: number; chart: Track[]; p
           {visibleCategories.map((c) => <CategoryTile key={c.slug} category={c} />)}
         </div>
       </Section>
+
+      <SingersSection />
 
       <Section title="Charts by genre" subtitle="Genres come straight from the music providers">
         <div className="no-scrollbar swipe-fade -mx-4 mb-3 flex gap-2 overflow-x-auto px-4 md:-mx-6 md:px-6 lg:-mx-8 lg:px-8" role="tablist" aria-label="Genres">

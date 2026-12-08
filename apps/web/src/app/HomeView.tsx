@@ -17,6 +17,7 @@ import { fetchVerifiedSongs } from '@/lib/catalogue';
 import { useAsync } from '@/lib/hooks';
 import { useLibrary } from '@/lib/library';
 import { music, visibleCategories, youtubeEnabled } from '@/lib/music';
+import { SingersSection } from '@/components/Singers';
 import { usePlayer } from '@/lib/player';
 import { HOME_RADIO_ROW, HOME_ROW_SIZE, HOME_ROWS } from '@/lib/home-rows';
 import type { HomeSnapshot } from '@/lib/snapshot';
@@ -374,6 +375,7 @@ export function HomeView({ snapshot }: { snapshot: HomeSnapshot | null }) {
       <MoodChips />
       <DecadeChips />
       <MixesSection />
+      <SingersSection />
 
       {recent.length > 0 && (
         <Section title="Jump back in" subtitle="Your recently played songs" href="/library?tab=history">

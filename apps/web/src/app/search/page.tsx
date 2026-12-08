@@ -12,6 +12,7 @@ import { ArtistCard, CardSkeletonRow, CategoryTile, CollectionCard, EmptyState, 
 import { useAsync, useDebounced, usePaged } from '@/lib/hooks';
 import { useLibrary } from '@/lib/library';
 import { music, visibleCategories, youtubeEnabled } from '@/lib/music';
+import { matchingSingers, SingerCard, useSingers } from '@/components/Singers';
 import { usePlayer } from '@/lib/player';
 import { useBuiltSongs } from '@/lib/related';
 
@@ -84,8 +85,15 @@ function Results({ query, typed }: { query: string; typed: string }) {
     return () => clearTimeout(t);
   }, [top, warm]);
 
+  const singers = matchingSingers(typed, useSingers());
+
   return (
     <>
+      {singers.length > 0 && (
+        <Section title="Singers">
+          <Row>{singers.map((s) => <SingerCard key={s.slug} singer={s} />)}</Row>
+        </Section>
+      )}
       <Section title="Songs">
         {tracks.loading && !showQuick ? (
           <ListSkeleton />

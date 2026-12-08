@@ -16,7 +16,7 @@ import { YoutubeProvider } from './youtube';
 export type CategoryStrategyInput =
   | { kind: 'genre'; genre: string }
   /** `years` keeps only tracks released in that inclusive range (tracks without a known year are dropped). */
-  | { kind: 'search'; queries: string[]; years?: readonly [number, number]; youtube?: string[]; lang?: SongLanguage }
+  | { kind: 'search'; queries: string[]; years?: readonly [number, number]; youtube?: string[]; lang?: SongLanguage; artist?: string }
   | { kind: 'trending' }
   /** Live radio stations tagged with any of these tags. */
   | { kind: 'radio'; tags: string[] }
@@ -356,7 +356,8 @@ export class MusicService {
         Promise.all(strategy.queries.map((q) => this.searchTracks(q, page).catch(() => [] as Track[]))).then(interleave),
       ]);
       const seen = new Set(yt.map((t) => t.title.toLowerCase()));
-      return [...yt.filter(fits).sort((a, b) => (b.playCount ?? 0) - (a.playCount ?? 0)), ...this.playable(rest).filter((t) => fits(t) && !seen.has(t.title.toLowerCase()))];
+      const ranked = yt.filter(fits).sort((a, b) => (b.playCount ?? 0) - (a.playCount ?? 0));
+      return [...(strategy.artist ? singerFirst(ranked, strategy.artist) : ranked), ...this.playable(rest).filter((t) => fits(t) && !seen.has(t.title.toLowerCase()))];
     }
     if (!years) {
       const lists = await Promise.all(strategy.queries.map((q) => this.searchTracks(q, page).catch(() => [] as Track[])));
@@ -424,6 +425,16 @@ export class MusicService {
  * Keeps a category in its language. YouTube results come from a search in that language and stay
  * (English rows still check each song); songs from the free sources must clearly be in the language.
  */
+/** A singer's own songs (their name in the title or the channel) first, the rest after. */
+export function singerFirst(tracks: Track[], artist: string): Track[] {
+  const words = artist.toLowerCase().split(/s+/).filter((w) => w.length > 2 && w !== 'the');
+  const theirs = (t: Track) => {
+    const text = `${t.title} ${t.artist}`.toLowerCase();
+    return words.length > 0 && words.every((w) => text.includes(w));
+  };
+  return [...tracks.filter(theirs), ...tracks.filter((t) => !theirs(t))];
+}
+
 function langFilter(lang?: SongLanguage): (t: Track) => boolean {
   if (!lang) return () => true;
   if (lang === 'english') return (t) => languageOf(t) === 'english';

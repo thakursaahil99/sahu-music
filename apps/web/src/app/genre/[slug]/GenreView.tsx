@@ -52,7 +52,7 @@ export function GenreView({ slug, initial }: { slug: string; initial?: { at: num
           </div>
           <div className="min-w-0 flex-1">
             <p className="inline-flex items-center gap-2 rounded-full bg-black/30 px-3 py-1 text-[11px] font-bold uppercase tracking-[0.2em] text-white/80 backdrop-blur">
-              <Icon name="music" size={12} /> Category
+              <Icon name="music" size={12} /> {cat.group === 'singer' ? 'Singer' : 'Category'}
             </p>
             <h1 className="mt-3 break-words text-4xl font-extrabold leading-[1.05] text-white md:text-6xl">{cat.name}</h1>
             <p className="mt-3 max-w-2xl text-sm text-white/80 md:text-base">{cat.blurb}</p>

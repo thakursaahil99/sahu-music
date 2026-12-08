@@ -15,8 +15,8 @@ export const music = createMusicService({
   forceDemo: env.demoMode,
 });
 
-/** Categories this deployment can fill (e.g. "Bollywood Top Songs" only when YouTube is set up). */
-export const visibleCategories = CATEGORIES.filter((c) => c.needs !== 'youtube' || music.isActive('youtube'));
+/** Categories this deployment can fill (e.g. "Bollywood Top Songs" only when YouTube is set up). Singers have their own section. */
+export const visibleCategories = CATEGORIES.filter((c) => c.group !== 'singer' && (c.needs !== 'youtube' || music.isActive('youtube')));
 
 /** Original film songs are available only through the YouTube player. */
 export const youtubeEnabled = music.isActive('youtube');

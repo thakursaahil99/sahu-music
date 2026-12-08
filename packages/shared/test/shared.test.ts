@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { CATEGORIES, ERAS, LANGUAGES, formatCount, formatDuration, getCategory, isSafeId, isValidEmail, sanitizeQuery, validatePassword, validateTitle } from '../src';
+import { CATEGORIES, ERAS, LANGUAGES, SINGERS, formatCount, formatDuration, getCategory, isSafeId, isValidEmail, sanitizeQuery, validatePassword, validateTitle } from '../src';
 
 describe('categories', () => {
   it('has the four languages first, and no other languages', () => {
     expect(LANGUAGES.map((c) => c.name)).toEqual(['Hindi', 'Haryanvi', 'Pahadi', 'English']);
-    expect(CATEGORIES.some((c) => /punjabi|bhojpuri|lofi/i.test(c.slug + c.name))).toBe(false);
+    // (singers are people: Raju Punjabi is a Haryanvi singer)
+    expect(CATEGORIES.some((c) => c.group !== 'singer' && /punjabi|bhojpuri|lofi/i.test(c.slug + c.name))).toBe(false);
     const names = CATEGORIES.map((c) => c.name);
     for (const n of ['Romantic', 'Sad', 'Party', 'Purane Gaane', '1990 – 2000', 'Bhajan', 'Trending in India']) {
       expect(names).toContain(n);
@@ -19,6 +20,14 @@ describe('categories', () => {
     expect(new Set(CATEGORIES.map((c) => c.slug)).size).toBe(CATEGORIES.length);
     expect(getCategory('haryanvi')?.strategy).toMatchObject({ kind: 'search', youtube: ['haryanvi songs'] });
     expect(getCategory('nope')).toBeUndefined();
+  });
+});
+
+describe('singers', () => {
+  it('lists Hindi, Haryanvi, Pahadi and English singers, each filled with their own songs', () => {
+    for (const lang of ['hindi', 'haryanvi', 'pahadi', 'english']) expect(SINGERS.filter((s) => s.language === lang).length).toBeGreaterThan(3);
+    for (const s of SINGERS) expect(s.strategy).toMatchObject({ kind: 'search', artist: s.name, lang: s.language });
+    expect(getCategory('arijit-singh')?.group).toBe('singer');
   });
 });
 

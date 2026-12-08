@@ -174,6 +174,11 @@ export function CategoryArtProvider({ art, children }: { art: Record<string, str
   return <ArtCtx.Provider value={art}>{children}</ArtCtx.Provider>;
 }
 
+/** Every category cover the build found (a category without songs has none). */
+export function useCategoryArtMap(): Record<string, string> {
+  return useContext(ArtCtx);
+}
+
 export function useCategoryArt(category: Category): string | null {
   return useContext(ArtCtx)[category.slug] ?? null;
 }
