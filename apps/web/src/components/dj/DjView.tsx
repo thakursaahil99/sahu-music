@@ -1,16 +1,17 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { trackKey, type Track } from '@sahu/models';
-import { formatDuration, sanitizeQuery } from '@sahu/shared';
+import { formatDuration } from '@sahu/shared';
 import { Artwork } from '@/components/Artwork';
 import { Icon } from '@/components/icons';
 import {
   crossfadeGains,
   Deck,
   deckKindFor,
-  djPlayable,
   FX_KINDS,
+  FX_LABELS,
+  noFx,
   PlainDeck,
   setMasterVolume,
   sketchWaveform,
@@ -19,32 +20,45 @@ import {
   type DeckKind,
   type DjDeck,
   type EqBand,
+  type FxAmounts,
   type FxKind,
   type Waveform,
   type XfadeCurve,
 } from '@/lib/dj';
 import { PADS, playPad, setSamplerVolume, type PadId } from '@/lib/dj-sampler';
 import { detectBeat } from '@/lib/beat';
-import { useDebounced } from '@/lib/hooks';
-import { music } from '@/lib/music';
+import { camelot, keyName, keysMatch, semitonesTo, shiftKey } from '@/lib/key';
 import { usePlayer } from '@/lib/player';
 import { CUE_COLORS, OverviewWave, ScrollingWave, type Marks } from './DjWaveCanvas';
+import { DjLibrary, type Side } from './DjLibrary';
+import { DjBooth } from './DjBooth';
+import { DjMidi, type MidiAction } from './DjMidi';
 
-type Side = 'A' | 'B';
-const SIDES: Side[] = ['A', 'B'];
-const ACCENT: Record<Side, string> = { A: '#ff2d2d', B: '#ffffff' };
-const other = (s: Side): Side => (s === 'A' ? 'B' : 'A');
+const ALL: Side[] = ['A', 'B', 'C', 'D'];
+const ACCENT: Record<Side, string> = { A: '#ff2d2d', B: '#ffffff', C: '#ffd166', D: '#06d6a0' };
+/** A and C sit on the crossfader's left, B and D on its right. */
+const isLeft = (s: Side) => s === 'A' || s === 'C';
+const pairOf = (s: Side): Side => ({ A: 'B', B: 'A', C: 'D', D: 'C' }) [s] as Side;
 const HOT_CUES = 8;
 const LOOP_BEATS = [1, 2, 4, 8, 16];
+const ROLLS: [number, string][] = [
+  [0.125, '⅛'],
+  [0.25, '¼'],
+  [0.5, '½'],
+  [1, '1'],
+];
 const JUMPS = [1, 4, 8, 16, 32];
 const PITCH_RANGES = [8, 16, 50] as const;
 type PitchRange = (typeof PITCH_RANGES)[number];
+const MIX_LENGTHS = [4, 8, 16, 32];
 
 interface Loop {
   start: number;
   end: number;
   /** length in beats (0 = set by hand with IN / OUT) */
   beats: number;
+  /** a loop roll: lasts while the pad is held, then the song carries on where it would have been */
+  roll?: boolean;
 }
 
 interface DeckUi {
@@ -54,13 +68,17 @@ interface DeckUi {
   pitch: number; // percent, −range..+range
   pitchRange: PitchRange;
   keyLock: boolean;
+  /** key shift in semitones (tempo stays) */
+  keyShift: number;
   eq: Record<EqBand, number>;
   volume: number;
   /** −1 low-pass … 0 off … +1 high-pass */
   filter: number;
-  fx: FxKind;
-  /** 0 = effect off */
-  fxAmount: number;
+  /** each effect's level (kept while it is off) */
+  fx: FxAmounts;
+  fxOn: Record<FxKind, boolean>;
+  /** the effect the Amount knob turns */
+  fxFocus: FxKind;
   hotCues: (number | null)[];
   loop: Loop | null;
   loopIn: number | null;
@@ -72,7 +90,14 @@ interface DeckUi {
   waveFailed: boolean;
   /** ×2 / ÷2 correction of the detected tempo */
   bpmScale: number;
+  /** slip: after a loop or scratch the song carries on where it would have been */
+  slip: boolean;
+  /** vinyl: touching the record scratches it (off: the wheel bends the tempo, like a CD player) */
+  vinyl: boolean;
+  /** heard in the headphones */
+  pfl: boolean;
 }
+const fxOff = (): Record<FxKind, boolean> => ({ echo: false, pingpong: false, reverb: false, flanger: false, phaser: false, crush: false, gate: false });
 const emptyDeck = (): DeckUi => ({
   track: null,
   wave: null,
@@ -80,11 +105,13 @@ const emptyDeck = (): DeckUi => ({
   pitch: 0,
   pitchRange: 8,
   keyLock: true,
+  keyShift: 0,
   eq: { low: 0, mid: 0, high: 0 },
   volume: 0.85,
   filter: 0,
-  fx: 'echo',
-  fxAmount: 0,
+  fx: { ...noFx(), echo: 0.5, pingpong: 0.5, reverb: 0.5, flanger: 0.6, phaser: 0.7, crush: 0.6, gate: 0.85 },
+  fxOn: fxOff(),
+  fxFocus: 'echo',
   hotCues: Array(HOT_CUES).fill(null),
   loop: null,
   loopIn: null,
@@ -92,7 +119,15 @@ const emptyDeck = (): DeckUi => ({
   liveBeat: null,
   waveFailed: false,
   bpmScale: 1,
+  slip: false,
+  vinyl: true,
+  pfl: false,
 });
+const amountsOf = (u: DeckUi): FxAmounts => {
+  const a = noFx();
+  for (const k of FX_KINDS) a[k] = u.fxOn[k] ? u.fx[k] : 0;
+  return a;
+};
 
 /** The deck's beat grid at normal speed: from the whole song's audio, else tapped by hand, else measured live. */
 function gridOf(u: DeckUi): { bpm: number; first: number; source: 'audio' | 'tap' | 'live' } | null {
@@ -100,6 +135,14 @@ function gridOf(u: DeckUi): { bpm: number; first: number; source: 'audio' | 'tap
   if (u.tap) return { ...u.tap, source: 'tap' };
   if (u.liveBeat) return { bpm: u.liveBeat.bpm * u.bpmScale, first: u.liveBeat.first, source: 'live' };
   return null;
+}
+
+/** The key you hear: the song's key, moved by the key shift and (without key lock) by the pitch fader. */
+function heardKey(u: DeckUi, kind: DeckKind) {
+  const k = u.waveReal ? u.wave?.key : undefined;
+  if (!k || kind !== 'audio') return null;
+  const byPitch = u.keyLock ? 0 : 12 * Math.log2(1 + u.pitch / 100);
+  return shiftKey(k, u.keyShift + byPitch);
 }
 
 /** Live tempo detection: an onset envelope filled in as the song plays (bins of song time). */
@@ -129,32 +172,58 @@ interface Live {
   cue: number;
 }
 const noLive: Live = { pos: 0, dur: 0, playing: false, level: 0, cue: 0 };
+const perSide = <T,>(make: () => T): Record<Side, T> => ({ A: make(), B: make(), C: make(), D: make() });
 
 export function DjView() {
   const player = usePlayer();
   /** The deck each side plays right now; `pool` keeps every kind made so far for reuse. */
   const decks = useRef<Partial<Record<Side, DjDeck>>>({});
-  const pool = useRef<Record<Side, Partial<Record<DeckKind, DjDeck>>>>({ A: {}, B: {} });
-  const [ui, setUi] = useState<Record<Side, DeckUi>>({ A: emptyDeck(), B: emptyDeck() });
-  const [live, setLive] = useState<Record<Side, Live>>({ A: noLive, B: noLive });
+  const pool = useRef<Record<Side, Partial<Record<DeckKind, DjDeck>>>>(perSide(() => ({})));
+  const [ui, setUi] = useState<Record<Side, DeckUi>>(perSide(emptyDeck));
+  const [live, setLive] = useState<Record<Side, Live>>(perSide(() => noLive));
+  const [four, setFour] = useState(false);
+  const sides: Side[] = four ? ALL : ['A', 'B'];
+  const sidesRef = useRef(sides);
+  sidesRef.current = sides;
   const [xfade, setXfade] = useState(0.5);
   const [curve, setCurve] = useState<XfadeCurve>('smooth');
   const [masterVol, setMasterVol] = useState(0.9);
-  const [autoMix, setAutoMix] = useState(false);
+  const [mixing, setMixing] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  /** auto mix: the songs still to play, and whether the decks mix them by themselves */
+  const [queue, setQueue] = useState<Track[]>([]);
+  const queueRef = useRef(queue);
+  queueRef.current = queue;
+  const [autoOn, setAutoOn] = useState(false);
+  const autoRef = useRef(autoOn);
+  autoRef.current = autoOn;
+  const [mixLen, setMixLen] = useState(8);
+  const mixLenRef = useRef(mixLen);
+  mixLenRef.current = mixLen;
   const uiRef = useRef(ui);
   uiRef.current = ui;
   /** The last waveform column measured live on each deck. */
-  const measured = useRef<Record<Side, number>>({ A: -1, B: -1 });
-  const lastLoopJump = useRef<Record<Side, number>>({ A: 0, B: 0 });
-  const taps = useRef<Record<Side, number[]>>({ A: [], B: [] });
-  const liveEnv = useRef<Record<Side, LiveEnv>>({ A: newEnv(), B: newEnv() });
+  const measured = useRef<Record<Side, number>>(perSide(() => -1));
+  const lastLoopJump = useRef<Record<Side, number>>(perSide(() => 0));
+  const taps = useRef<Record<Side, number[]>>(perSide(() => []));
+  const liveEnv = useRef<Record<Side, LiveEnv>>(perSide(newEnv));
+  /** slip: where the song would be now if the loop / scratch had not happened */
+  const shadow = useRef<Partial<Record<Side, { pos: number; t: number; rate: number }>>>({});
   const xfadeRef = useRef(xfade);
   xfadeRef.current = xfade;
   const curveRef = useRef(curve);
   curveRef.current = curve;
   const masterRef = useRef(masterVol);
   masterRef.current = masterVol;
+
+  /** Seconds (as heard) until this deck's next beat. */
+  const nextBeat = (u: DeckUi, d: DjDeck) => {
+    const g = gridOf(u);
+    if (!g) return 0;
+    const len = 60 / g.bpm;
+    const ph = ((((d.position - g.first) / len) % 1) + 1) % 1;
+    return ((1 - ph) * len) / rateOf(u, d.kind);
+  };
 
   /** Sends every setting of one side to its deck. */
   const applyAll = useCallback((side: Side, d: DjDeck) => {
@@ -163,9 +232,11 @@ export function DjView() {
     d.setRate(rateOf(u, d.kind), u.keyLock);
     (Object.keys(u.eq) as EqBand[]).forEach((b) => d.setEq(b, u.eq[b]));
     d.setFilter(u.filter);
-    d.setFx(u.fx, u.fxAmount, beatLen(u) / rateOf(u, d.kind));
+    d.setFx(amountsOf(u), beatLen(u) / rateOf(u, d.kind), nextBeat(u, d));
+    d.setKey(u.keyShift);
+    d.setPfl(u.pfl);
     const [ga, gb] = crossfadeGains(xfadeRef.current, curveRef.current);
-    d.setCrossfade(side === 'A' ? ga : gb);
+    d.setCrossfade(isLeft(side) ? ga : gb);
   }, []);
 
   /**
@@ -198,12 +269,28 @@ export function DjView() {
   // the decks follow the crossfader (and its curve) and the master volume
   useEffect(() => {
     const [ga, gb] = crossfadeGains(xfade, curve);
-    decks.current.A?.setCrossfade(ga);
-    decks.current.B?.setCrossfade(gb);
+    for (const s of ALL) decks.current[s]?.setCrossfade(isLeft(s) ? ga : gb);
   }, [xfade, curve]);
   useEffect(() => {
-    if (decks.current.A || decks.current.B) setMasterVolume(masterVol);
+    if (Object.keys(decks.current).length) setMasterVolume(masterVol);
   }, [masterVol]);
+
+  // four decks off: C and D stop and empty
+  useEffect(() => {
+    if (four) return;
+    for (const s of ['C', 'D'] as Side[]) {
+      for (const [k, d] of Object.entries(pool.current[s])) {
+        d?.pause();
+        if (d instanceof YtDeck) {
+          d.destroy();
+          delete pool.current[s][k as DeckKind];
+        }
+      }
+      delete decks.current[s];
+      if (uiRef.current[s].track) patch(s, emptyDeck());
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [four]);
 
   // loops (checked on every frame, so they stay tight), positions, levels, the live waveform scan
   useEffect(() => {
@@ -211,19 +298,21 @@ export function DjView() {
     let last = 0;
     const frame = (t: number) => {
       raf = requestAnimationFrame(frame);
-      for (const side of SIDES) {
+      const visible = sidesRef.current;
+      for (const side of visible) {
         const d = decks.current[side];
         const loop = uiRef.current[side].loop;
         if (!d || !loop || !d.playing) continue;
         const pos = d.position;
         // YouTube answers a jump a moment later: do not jump twice for the same pass
-        if (pos >= loop.end && t - lastLoopJump.current[side] > (d.kind === 'youtube' ? 400 : 60)) {
+        const guard = d.kind === 'youtube' ? 400 : Math.min(60, (loop.end - loop.start) * 600);
+        if (pos >= loop.end && t - lastLoopJump.current[side] > guard) {
           lastLoopJump.current[side] = t;
           d.seek(loop.start + Math.min(0.05, pos - loop.end));
         }
       }
       // live tempo: the bass and loudness of what plays, every frame, until the tempo is known well
-      for (const side of SIDES) {
+      for (const side of visible) {
         const d = decks.current[side];
         const u = uiRef.current[side];
         const env = liveEnv.current[side];
@@ -253,7 +342,7 @@ export function DjView() {
       if (t - last < 33) return; // the screen at ~30 fps is plenty
       last = t;
       // VirtualDJ-style live scan: what plays is measured and drawn into the waveform
-      for (const side of SIDES) {
+      for (const side of visible) {
         const d = decks.current[side];
         const u = uiRef.current[side];
         if (!d || d.kind !== 'audio' || !d.playing || !u.wave || u.waveReal) continue;
@@ -272,8 +361,9 @@ export function DjView() {
         const d = decks.current[side];
         return d ? { pos: d.position, dur: d.duration, playing: d.playing, level: d.playing ? d.level() : 0, cue: d.cue } : noLive;
       };
-      setLive({ A: read('A'), B: read('B') });
+      setLive(perSideFrom(read));
     };
+    const perSideFrom = (f: (s: Side) => Live): Record<Side, Live> => ({ A: f('A'), B: f('B'), C: f('C'), D: f('D') });
     raf = requestAnimationFrame(frame);
     return () => cancelAnimationFrame(raf);
   }, []);
@@ -281,7 +371,7 @@ export function DjView() {
   // leaving DJ mode stops the decks
   useEffect(
     () => () => {
-      for (const side of SIDES)
+      for (const side of ALL)
         for (const d of Object.values(pool.current[side])) {
           d?.pause();
           if (d instanceof YtDeck) d.destroy();
@@ -295,10 +385,15 @@ export function DjView() {
     setUi((s) => ({ ...s, [side]: { ...s[side], ...p } }));
   };
 
+  /** Auto mix bookkeeping: which A/B deck holds a queued song that has not played yet. */
+  const fresh = useRef<Record<Side, boolean>>(perSide(() => false));
+
   const load = useCallback(
     (side: Side, track: Track) => {
-      // a new song starts clean: no cues, loops or tempo from the last one
-      patch(side, { pitch: 0, hotCues: Array(HOT_CUES).fill(null), loop: null, loopIn: null, tap: null, bpmScale: 1 });
+      // a new song starts clean: no cues, loops, tempo or key shift from the last one
+      patch(side, { pitch: 0, keyShift: 0, hotCues: Array(HOT_CUES).fill(null), loop: null, loopIn: null, tap: null, bpmScale: 1 });
+      delete shadow.current[side];
+      fresh.current[side] = false;
       const d = deck(side, deckKindFor(track));
       d.pause();
       d.load(track);
@@ -314,7 +409,7 @@ export function DjView() {
         if (w && still) {
           patch(side, { wave: w, waveReal: true });
           const dd = decks.current[side];
-          if (dd) applyAll(side, dd); // the echo follows the tempo just found
+          if (dd) applyAll(side, dd); // the echo and the gate follow the tempo just found
         }
       });
     },
@@ -325,9 +420,15 @@ export function DjView() {
   const togglePlay = async (side: Side) => {
     const d = decks.current[side];
     if (!d?.track) return;
-    if (d.playing) d.pause();
-    else {
+    if (d.playing) {
+      d.pause();
+      if (autoRef.current && (side === 'A' || side === 'B')) {
+        setAutoOn(false); // pausing by hand stops the auto mix (it would start the next song)
+        setNotice('Auto mix paused. Press AUTO MIX ON to carry on with the queue.');
+      }
+    } else {
       if (player.isPlaying) player.toggle(); // the normal player stops while you DJ
+      fresh.current[side] = false;
       try {
         await d.play();
       } catch (e) {
@@ -347,6 +448,25 @@ export function DjView() {
     } else d.cue = d.position;
   };
 
+  /* ---------- slip ---------- */
+  const slipStart = (side: Side, force = false) => {
+    const d = decks.current[side];
+    const u = uiRef.current[side];
+    if (!d?.playing || shadow.current[side] || (!u.slip && !force)) return;
+    shadow.current[side] = { pos: d.position, t: performance.now(), rate: rateOf(u, d.kind) };
+  };
+  const slipEnd = (side: Side) => {
+    const s = shadow.current[side];
+    if (!s) return;
+    delete shadow.current[side];
+    const d = decks.current[side];
+    if (d?.playing) d.seek(s.pos + ((performance.now() - s.t) / 1000) * s.rate);
+  };
+  const endLoop = (side: Side) => {
+    patch(side, { loop: null });
+    slipEnd(side);
+  };
+
   /** Hot cue pad: empty → remember this spot; set → jump to it (and make it the cue point when paused). */
   const hotCue = (side: Side, i: number, clear = false) => {
     const d = decks.current[side];
@@ -362,38 +482,59 @@ export function DjView() {
     patch(side, { hotCues: cues });
   };
 
+  /** Where a loop of `beats` beats starting "here" begins: on the grid, never ahead of the playhead. */
+  const loopStartAt = (u: DeckUi, pos: number, beats: number) => {
+    const g = gridOf(u);
+    if (!g) return pos;
+    const unit = beatLen(u) * Math.min(1, beats);
+    const n = Math.floor((pos - g.first) / unit + 0.0001);
+    return Math.max(0, g.first + n * unit);
+  };
+
   /** Beat loop: starts on the nearest beat; the same button again leaves the loop. */
   const beatLoop = (side: Side, beats: number) => {
     const d = decks.current[side];
     const u = uiRef.current[side];
     if (!d?.track) return;
-    if (u.loop && u.loop.beats === beats) return patch(side, { loop: null });
-    const g = gridOf(u);
-    const len = beatLen(u);
-    let start = d.position;
-    if (g) {
-      // snap to the grid, never ahead of the playhead (the loop would not start until it got there)
-      const n = Math.floor((start - g.first) / len + 0.0001);
-      start = Math.max(0, g.first + n * len);
+    if (u.loop && u.loop.beats === beats && !u.loop.roll) return endLoop(side);
+    const start = loopStartAt(u, d.position, beats);
+    slipStart(side);
+    patch(side, { loop: { start, end: start + beats * beatLen(u), beats } });
+  };
+  /** Loop roll: a short loop while the pad is held; let go and the song is where it would have been. */
+  const roll = (side: Side, beats: number | null) => {
+    const d = decks.current[side];
+    const u = uiRef.current[side];
+    if (!d?.track) return;
+    if (beats == null) {
+      if (u.loop?.roll) endLoop(side);
+      return;
     }
-    patch(side, { loop: { start, end: start + beats * len, beats } });
+    if (!d.playing) return;
+    slipStart(side, true);
+    const start = loopStartAt(u, d.position, beats);
+    patch(side, { loop: { start, end: start + beats * beatLen(u), beats, roll: true } });
   };
   const resizeLoop = (side: Side, k: number) => {
     const l = uiRef.current[side].loop;
     if (!l) return;
     const len = Math.max(0.05, (l.end - l.start) * k);
-    patch(side, { loop: { start: l.start, end: l.start + len, beats: l.beats ? l.beats * k : 0 } });
+    patch(side, { loop: { ...l, end: l.start + len, beats: l.beats ? l.beats * k : 0 } });
   };
   const loopIn = (side: Side) => {
     const d = decks.current[side];
-    if (d?.track) patch(side, { loopIn: d.position, loop: null });
+    if (d?.track) {
+      if (uiRef.current[side].loop) endLoop(side);
+      patch(side, { loopIn: d.position });
+    }
   };
   const loopOut = (side: Side) => {
     const d = decks.current[side];
     const u = uiRef.current[side];
     if (!d?.track) return;
-    if (u.loop) return patch(side, { loop: null }); // OUT on a running loop = exit
+    if (u.loop) return endLoop(side); // OUT on a running loop = exit
     if (u.loopIn == null || d.position <= u.loopIn + 0.05) return setNotice(`Deck ${side}: press IN first, then OUT a little later.`);
+    slipStart(side);
     patch(side, { loop: { start: u.loopIn, end: d.position, beats: 0 } });
     d.seek(u.loopIn);
   };
@@ -420,7 +561,7 @@ export function DjView() {
     if (list.length < 4) return;
     const avg = (list[list.length - 1] - list[0]) / (list.length - 1);
     const u = uiRef.current[side];
-    const bpm = (60000 / avg) / rateOf(u, d.kind); // what you hear runs at the deck's speed
+    const bpm = 60000 / avg / rateOf(u, d.kind); // what you hear runs at the deck's speed
     const len = 60 / bpm;
     patch(side, { tap: { bpm: Math.round(bpm * 10) / 10, first: ((d.position % len) + len) % len }, bpmScale: 1 });
   };
@@ -432,17 +573,26 @@ export function DjView() {
     else patch(side, { bpmScale: u.bpmScale * k });
   };
 
+  /** The deck to sync to: another deck that plays (its partner across the crossfader first), else one with a song. */
+  const partnerOf = (side: Side): Side => {
+    const cands = sidesRef.current.filter((s) => s !== side && decks.current[s]?.track);
+    const playing = cands.filter((s) => decks.current[s]!.playing);
+    const pick = playing.length ? playing : cands;
+    return pick.includes(pairOf(side)) ? pairOf(side) : (pick[0] ?? pairOf(side));
+  };
+
   /** SYNC: this deck takes the other deck's tempo and lines its beats up with the other's. */
-  const sync = (side: Side, quiet = false): boolean => {
+  const sync = (side: Side, quiet = false, to?: Side): boolean => {
+    const os = to ?? partnerOf(side);
     const d = decks.current[side];
-    const o = decks.current[other(side)];
+    const o = decks.current[os];
     const u = uiRef.current[side];
-    const ou = uiRef.current[other(side)];
+    const ou = uiRef.current[os];
     const g = gridOf(u);
     const og = gridOf(ou);
-    if (!d?.track || !o?.track) return (quiet || setNotice('Sync: load a song on both decks.'), false);
-    if (d.kind === 'youtube') return (quiet || setNotice(`Sync: YouTube’s player cannot change speed. Sync deck ${other(side)} to deck ${side} instead.`), false);
-    if (!g || !og) return (quiet || setNotice(`Sync needs the tempo of both songs. Tap TAP along with the beat on deck ${!g ? side : other(side)} (4 taps or more).`), false);
+    if (!d?.track || !o?.track) return (quiet || setNotice('Sync: load a song on two decks.'), false);
+    if (d.kind === 'youtube') return (quiet || setNotice(`Sync: YouTube’s player cannot change speed. Sync deck ${os} to deck ${side} instead.`), false);
+    if (!g || !og) return (quiet || setNotice(`Sync needs the tempo of both songs. Tap TAP along with the beat on deck ${!g ? side : os} (4 taps or more).`), false);
     // the other deck's tempo, or half / double of it when that is closer (a 70 BPM song mixes with a 140 one)
     const heard = og.bpm * rateOf(ou, o.kind);
     const goal = [heard, heard / 2, heard * 2].reduce((a, b) => (Math.abs(b - g.bpm) < Math.abs(a - g.bpm) ? b : a));
@@ -456,8 +606,8 @@ export function DjView() {
     if (o.playing) {
       const myLen = 60 / g.bpm;
       const oLen = (60 / og.bpm) * (heard / goal); // a beat of the matched tempo, in the other song's time
-      const myPh = (((d.position - g.first) / myLen) % 1 + 1) % 1;
-      const oPh = (((o.position - og.first) / oLen) % 1 + 1) % 1;
+      const myPh = ((((d.position - g.first) / myLen) % 1) + 1) % 1;
+      const oPh = ((((o.position - og.first) / oLen) % 1) + 1) % 1;
       let diff = oPh - myPh;
       if (diff > 0.5) diff -= 1;
       if (diff < -0.5) diff += 1;
@@ -466,47 +616,150 @@ export function DjView() {
     return true;
   };
 
-  /** Pitch bend: hold to push (+) or hold back (−) the deck by 4 % to line up beats by ear. */
+  /** KEY SYNC: shift this deck's key onto the other deck's (or its relative), so the two do not clash. */
+  const keySync = (side: Side) => {
+    const os = partnerOf(side);
+    const d = decks.current[side];
+    const o = decks.current[os];
+    const mine = d ? heardKey(uiRef.current[side], d.kind) : null;
+    const theirs = o ? heardKey(uiRef.current[os], o.kind) : null;
+    if (!mine || !theirs) return setNotice('Key sync needs the key of both songs (Full mixer songs, once their audio has been read).');
+    const by = semitonesTo(mine, theirs);
+    applyDeck(side, { keyShift: Math.max(-6, Math.min(6, uiRef.current[side].keyShift + by)) });
+  };
+
+  /** Pitch bend: hold to push (+) or hold back (−) the deck by a few % to line up beats by ear. */
   const nudge = (side: Side, k: number) => {
     const d = decks.current[side];
     const u = uiRef.current[side];
     if (d && d.kind !== 'youtube') d.setRate(rateOf(u, d.kind) * (1 + k), u.keyLock);
   };
 
-  /** AUTO MIX: sync the other deck, start it from its cue point and crossfade to it over 8 seconds. */
-  const runAutoMix = async () => {
+  /** Hands on the record. `v` = speed (seconds of music per second), `back` = seconds pulled back; null = let go. */
+  const scratch = (side: Side, v: number | null, back = 0) => {
+    const d = decks.current[side];
+    if (!d?.track || d.kind === 'youtube') return;
+    if (v === null) {
+      d.scratch(null);
+      slipEnd(side);
+      return;
+    }
+    slipStart(side);
+    if (back > 0) d.seek(Math.max(0, d.position - back));
+    d.scratch(v);
+  };
+
+  /** Mix from the playing A/B deck into the other one: sync, start it and crossfade over `seconds`. */
+  const runAutoMix = async (seconds = mixLenRef.current): Promise<boolean> => {
     const a = decks.current.A;
     const b = decks.current.B;
     const from: Side | null = a?.playing && !b?.playing ? 'A' : b?.playing && !a?.playing ? 'B' : null;
-    if (!from) return setNotice('Auto mix: play one deck and load a song on the other.');
-    const to: Side = other(from);
+    if (!from) return (setNotice('Mix: play one of deck A / B and load a song on the other.'), false);
+    const to: Side = from === 'A' ? 'B' : 'A';
     const next = decks.current[to];
-    if (!next?.track) return setNotice(`Auto mix: load a song on deck ${to} first.`);
-    setAutoMix(true);
+    if (!next?.track) return (setNotice(`Mix: load a song on deck ${to} first.`), false);
+    setMixing(true);
+    fresh.current[to] = false;
     next.seek(next.cue);
-    sync(to, true); // tempo match when both tempos are known
+    sync(to, true, from); // tempo match when both tempos are known
     next.play().catch(() => undefined); // may switch to a mirror server and carry on by itself
     // crossfade once the next song is really playing (a slow audio server can take a few seconds)
     const waitStart = performance.now();
     while (!next.playing && performance.now() - waitStart < 15_000) await new Promise((r) => setTimeout(r, 200));
     if (!next.playing) {
-      setAutoMix(false);
-      return setNotice(`Auto mix: deck ${to} could not start. Try another song.`);
+      setMixing(false);
+      setNotice(`Mix: deck ${to} could not start. Try another song.`);
+      return false;
     }
-    sync(to, true); // and now the beats, too
+    sync(to, true, from); // and now the beats, too
     const start = xfadeRef.current;
     const end = to === 'B' ? 1 : 0;
     const t0 = performance.now();
-    const step = () => {
-      const k = Math.min(1, (performance.now() - t0) / 8000);
-      setXfade(start + (end - start) * k);
-      if (k < 1) requestAnimationFrame(step);
-      else {
-        decks.current[from]?.pause();
-        setAutoMix(false);
-      }
+    await new Promise<void>((done) => {
+      const step = () => {
+        const k = Math.min(1, (performance.now() - t0) / (seconds * 1000));
+        setXfade(start + (end - start) * k);
+        if (k < 1) requestAnimationFrame(step);
+        else done();
+      };
+      requestAnimationFrame(step);
+    });
+    decks.current[from]?.pause();
+    setMixing(false);
+    return true;
+  };
+
+  // AUTO MIX: plays the queue on decks A and B, one song into the next, by itself
+  const busy = useRef({ mixing: false, startedAt: 0 });
+  const tick = useRef<() => void>(() => undefined);
+  tick.current = () => {
+    if (!autoRef.current || busy.current.mixing) return;
+    const take = (): Track | null => {
+      const [t, ...rest] = queueRef.current;
+      if (!t) return null;
+      queueRef.current = rest;
+      setQueue(rest);
+      return t;
     };
-    requestAnimationFrame(step);
+    const a = decks.current.A;
+    const b = decks.current.B;
+    const now = performance.now();
+    const playing: Side | null = a?.playing ? 'A' : b?.playing ? 'B' : null;
+    if (!playing) {
+      if (now - busy.current.startedAt < 15_000) return; // the first song is still starting
+      const side: Side = fresh.current.B && !fresh.current.A ? 'B' : 'A';
+      if (!fresh.current[side]) {
+        const t = take();
+        if (!t) {
+          setAutoOn(false);
+          setNotice('Auto mix: the queue is done. Add more songs from a playlist.');
+          return;
+        }
+        load(side, t);
+      }
+      fresh.current[side] = false;
+      busy.current.startedAt = now;
+      setXfade(side === 'A' ? 0 : 1);
+      if (player.isPlaying) player.toggle();
+      decks.current[side]?.play().catch(() => undefined);
+      return;
+    }
+    busy.current.startedAt = 0;
+    const next: Side = playing === 'A' ? 'B' : 'A';
+    if (!fresh.current[next] && !decks.current[next]?.playing) {
+      const t = take();
+      if (t) {
+        load(next, t);
+        fresh.current[next] = true;
+      }
+    }
+    const d = decks.current[playing]!;
+    const left = d.duration - d.position;
+    if (fresh.current[next] && d.duration > 0 && d.position > 5 && left <= mixLenRef.current + 1.5) {
+      busy.current.mixing = true;
+      void runAutoMix().finally(() => (busy.current.mixing = false));
+    }
+  };
+  useEffect(() => {
+    const id = setInterval(() => tick.current(), 400);
+    return () => clearInterval(id);
+  }, []);
+
+  const addToQueue = (tracks: Track[], start: boolean) => {
+    if (start) {
+      queueRef.current = tracks;
+      setQueue(tracks);
+      fresh.current.A = fresh.current.B = false;
+      busy.current.startedAt = 0;
+      setAutoOn(true);
+      setNotice(`Auto mix: ${tracks.length} songs queued. Decks A and B take turns, mixing ${mixLenRef.current} s into each next song.`);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } else {
+      const next = [...queueRef.current, ...tracks];
+      queueRef.current = next;
+      setQueue(next);
+      setNotice(tracks.length === 1 ? `Added “${tracks[0].title}” to the auto mix queue.` : `Added ${tracks.length} songs to the auto mix queue.`);
+    }
   };
 
   // keyboard: deck A on the left of the keyboard, deck B on the right, sampler on the bottom row
@@ -514,7 +767,7 @@ export function DjView() {
   keys.current = (e: KeyboardEvent) => {
     const el = e.target as HTMLElement | null;
     if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
-    if (el && (el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && (el as HTMLInputElement).type !== 'range') || el.isContentEditable)) return;
+    if (el && (el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || (el.tagName === 'INPUT' && (el as HTMLInputElement).type !== 'range') || el.isContentEditable)) return;
     const k = e.key.toLowerCase();
     const map: Record<string, () => void> = {
       q: () => void togglePlay('A'),
@@ -550,16 +803,47 @@ export function DjView() {
     return () => window.removeEventListener('keydown', on);
   }, []);
 
+  // what a DJ controller can be taught to do
+  const midiActions: MidiAction[] = [
+    ...sides.flatMap((s): MidiAction[] => {
+      const u = ui[s];
+      const eqv = (v: number) => Math.round(v < 0.5 ? -26 + (v / 0.5) * 26 : ((v - 0.5) / 0.5) * 6);
+      return [
+        { id: `${s}.play`, label: 'Play / pause', group: `Deck ${s}`, kind: 'button', run: () => void togglePlay(s) },
+        { id: `${s}.cue`, label: 'Cue', group: `Deck ${s}`, kind: 'button', run: () => cue(s) },
+        { id: `${s}.sync`, label: 'Sync', group: `Deck ${s}`, kind: 'button', run: () => sync(s) },
+        { id: `${s}.loop`, label: '4-beat loop', group: `Deck ${s}`, kind: 'button', run: () => beatLoop(s, 4) },
+        ...[0, 1, 2, 3].map((i): MidiAction => ({ id: `${s}.hot${i}`, label: `Hot cue ${i + 1}`, group: `Deck ${s}`, kind: 'button', run: () => hotCue(s, i) })),
+        { id: `${s}.vol`, label: 'Volume', group: `Deck ${s}`, kind: 'knob', run: (v) => applyDeck(s, { volume: v }) },
+        { id: `${s}.pitch`, label: 'Pitch', group: `Deck ${s}`, kind: 'knob', run: (v) => applyDeck(s, { pitch: Math.round((v * 2 - 1) * u.pitchRange * 10) / 10 }) },
+        { id: `${s}.filter`, label: 'Filter', group: `Deck ${s}`, kind: 'knob', run: (v) => applyDeck(s, { filter: Math.abs(v * 2 - 1) < 0.04 ? 0 : v * 2 - 1 }) },
+        { id: `${s}.high`, label: 'EQ high', group: `Deck ${s}`, kind: 'knob', run: (v) => applyDeck(s, { eq: { ...uiRef.current[s].eq, high: eqv(v) } }) },
+        { id: `${s}.mid`, label: 'EQ mid', group: `Deck ${s}`, kind: 'knob', run: (v) => applyDeck(s, { eq: { ...uiRef.current[s].eq, mid: eqv(v) } }) },
+        { id: `${s}.low`, label: 'EQ low', group: `Deck ${s}`, kind: 'knob', run: (v) => applyDeck(s, { eq: { ...uiRef.current[s].eq, low: eqv(v) } }) },
+      ];
+    }),
+    { id: 'xfade', label: 'Crossfader', group: 'Mixer', kind: 'knob', run: (v) => setXfade(v) },
+    { id: 'master', label: 'Master volume', group: 'Mixer', kind: 'knob', run: (v) => setMasterVol(v * 1.2) },
+    { id: 'mixnow', label: 'Mix now', group: 'Mixer', kind: 'button', run: () => void runAutoMix() },
+    ...PADS.map((p): MidiAction => ({ id: `pad.${p.id}`, label: p.label, group: 'Sampler', kind: 'button', run: () => playPad(p.id) })),
+  ];
+
   const deckProps = (side: Side) => ({
     side,
     ui: ui[side],
     live: live[side],
+    partnerKey: (() => {
+      const os = partnerOf(side);
+      const o = ui[os];
+      return o.track ? heardKey(o, deckKindFor(o.track)) : null;
+    })(),
     onPlay: () => void togglePlay(side),
     onCue: () => cue(side),
     onSeek: (t: number) => decks.current[side]?.seek(t),
     onChange: (p: Partial<DeckUi>) => applyDeck(side, p),
     onHotCue: (i: number, clear: boolean) => hotCue(side, i, clear),
     onLoop: (beats: number) => beatLoop(side, beats),
+    onRoll: (beats: number | null) => roll(side, beats),
     onLoopSize: (k: number) => resizeLoop(side, k),
     onLoopIn: () => loopIn(side),
     onLoopOut: () => loopOut(side),
@@ -567,7 +851,9 @@ export function DjView() {
     onTap: () => tap(side),
     onScaleBpm: (k: number) => scaleBpm(side, k),
     onSync: () => sync(side),
+    onKeySync: () => keySync(side),
     onNudge: (k: number) => nudge(side, k),
+    onScratch: (v: number | null, back?: number) => scratch(side, v, back),
     onBrake: () => decks.current[side]?.brake(),
   });
 
@@ -578,12 +864,17 @@ export function DjView() {
           <p className="text-[11px] font-bold uppercase tracking-[0.3em] text-pulse">SAHU MUSIC</p>
           <h1 className="font-display text-3xl font-extrabold text-white md:text-4xl">DJ Mode</h1>
           <p className="mt-1 max-w-2xl text-sm text-white/55">
-            Two decks with BPM, sync, hot cues, loops, filter and effects, a mixer with EQ and crossfader, and a sampler. Load songs from the list below onto deck A and B.
+            Two or four decks with BPM, key, sync, hot cues, loops and rolls, scratch, slip, filter and seven effects; a mixer with EQ, crossfader and headphone cue; sampler, mic, mix recording, DJ controllers, and auto mix from playlists.
           </p>
         </div>
-        <button type="button" onClick={() => void runAutoMix()} disabled={autoMix} className="btn-pulse !px-5">
-          <Icon name="shuffle" size={16} /> {autoMix ? 'Mixing…' : 'Auto mix (8 s)'}
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button type="button" onClick={() => setFour(!four)} className={`chip ${four ? '!bg-pulse !text-white' : ''}`} aria-pressed={four}>
+            {four ? '4 decks' : '2 decks'}
+          </button>
+          <button type="button" onClick={() => void runAutoMix()} disabled={mixing} className="btn-pulse !px-5">
+            <Icon name="shuffle" size={16} /> {mixing ? 'Mixing…' : `Mix now (${mixLen} s)`}
+          </button>
+        </div>
       </div>
 
       {notice && (
@@ -595,9 +886,32 @@ export function DjView() {
         </p>
       )}
 
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_15rem_minmax(0,1fr)]">
+      <AutoMixBar
+        on={autoOn}
+        mixing={mixing}
+        queue={queue}
+        mixLen={mixLen}
+        onToggle={() => {
+          if (!autoOn && !queue.length && !fresh.current.A && !fresh.current.B) return setNotice('Auto mix: open a playlist below and press “Auto mix this playlist”, or add songs with +.');
+          busy.current.startedAt = 0;
+          setAutoOn(!autoOn);
+        }}
+        onLen={setMixLen}
+        onRemove={(i) => {
+          const next = queue.filter((_, k) => k !== i);
+          queueRef.current = next;
+          setQueue(next);
+        }}
+        onClear={() => {
+          queueRef.current = [];
+          setQueue([]);
+        }}
+      />
+
+      <div className={`grid gap-4 ${four ? 'xl:grid-cols-[minmax(0,1fr)_19rem_minmax(0,1fr)]' : 'xl:grid-cols-[minmax(0,1fr)_15rem_minmax(0,1fr)]'}`}>
         <DeckPanel {...deckProps('A')} />
         <Mixer
+          sides={sides}
           xfade={xfade}
           setXfade={setXfade}
           curve={curve}
@@ -608,14 +922,22 @@ export function DjView() {
           live={live}
           onVolume={(side, v) => applyDeck(side, { volume: v })}
           onEq={(side, eq) => applyDeck(side, { eq })}
-          kinds={{ A: ui.A.track ? deckKindFor(ui.A.track) : 'audio', B: ui.B.track ? deckKindFor(ui.B.track) : 'audio' }}
+          onPfl={(side) => applyDeck(side, { pfl: !ui[side].pfl })}
         />
         <DeckPanel {...deckProps('B')} />
       </div>
+      {four && (
+        <div className="mt-4 grid gap-4 xl:grid-cols-2">
+          <DeckPanel {...deckProps('C')} />
+          <DeckPanel {...deckProps('D')} />
+        </div>
+      )}
 
       <Sampler />
+      <DjBooth onNotice={setNotice} />
+      <DjMidi actions={midiActions} onNotice={setNotice} />
       <Shortcuts />
-      <Library onLoad={load} loaded={[ui.A.track, ui.B.track]} />
+      <DjLibrary sides={sides} onLoad={load} onQueue={addToQueue} loaded={sides.map((s) => ui[s].track)} />
     </div>
   );
 
@@ -629,22 +951,64 @@ export function DjView() {
       if (p.pitch !== undefined || p.keyLock !== undefined || p.pitchRange !== undefined) d.setRate(rateOf(next, d.kind), next.keyLock);
       if (p.eq) (Object.keys(p.eq) as EqBand[]).forEach((b) => d.setEq(b, p.eq![b]));
       if (p.filter !== undefined) d.setFilter(p.filter);
-      if (p.fx !== undefined || p.fxAmount !== undefined || p.pitch !== undefined) d.setFx(next.fx, next.fxAmount, beatLen(next) / rateOf(next, d.kind));
+      if (p.fx !== undefined || p.fxOn !== undefined || p.pitch !== undefined) d.setFx(amountsOf(next), beatLen(next) / rateOf(next, d.kind), nextBeat(next, d));
+      if (p.keyShift !== undefined) d.setKey(next.keyShift);
+      if (p.pfl !== undefined) d.setPfl(next.pfl);
     }
     patch(side, { ...p, pitch: next.pitch });
   }
+}
+
+/** The auto mix queue: on / off, how long each mix takes, and the songs still to come. */
+function AutoMixBar({ on, mixing, queue, mixLen, onToggle, onLen, onRemove, onClear }: { on: boolean; mixing: boolean; queue: Track[]; mixLen: number; onToggle: () => void; onLen: (n: number) => void; onRemove: (i: number) => void; onClear: () => void }) {
+  return (
+    <section className="mb-4 rounded-2xl bg-white/[0.03] p-3 ring-1 ring-white/10" aria-label="Auto mix">
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="button" onClick={onToggle} className={`rounded-xl px-4 py-2 text-xs font-extrabold tracking-widest ring-1 transition active:scale-95 ${on ? 'bg-pulse text-white ring-pulse' : 'bg-white/[0.07] text-white ring-white/15'}`} aria-pressed={on}>
+          AUTO MIX {on ? 'ON' : 'OFF'}
+        </button>
+        {on && <span className="text-xs text-white/60">{mixing ? 'Mixing into the next song…' : queue.length ? `${queue.length} song${queue.length === 1 ? '' : 's'} to go` : 'Last song'}</span>}
+        <span className="ml-auto text-[10px] font-bold uppercase tracking-widest text-white/45">Mix length</span>
+        {MIX_LENGTHS.map((n) => (
+          <button key={n} type="button" onClick={() => onLen(n)} className={`rounded-lg px-2 py-1 text-[11px] font-extrabold ring-1 ${mixLen === n ? 'bg-pulse text-white ring-pulse' : 'bg-white/[0.07] text-white/70 ring-white/15'}`} aria-pressed={mixLen === n}>
+            {n}s
+          </button>
+        ))}
+      </div>
+      {queue.length > 0 && (
+        <div className="mt-2 flex items-center gap-2 overflow-x-auto pb-1">
+          <span className="shrink-0 text-[10px] font-bold uppercase tracking-widest text-white/45">Up next</span>
+          {queue.slice(0, 12).map((t, i) => (
+            <span key={`${trackKey(t)}-${i}`} className="flex max-w-[14rem] shrink-0 items-center gap-1.5 rounded-full bg-white/[0.06] py-1 pl-1 pr-2 text-[11px] text-white/80 ring-1 ring-white/10">
+              <Artwork src={t.artwork} mirrors={t.artworkMirrors} alt="" size="sm" rounded="rounded-full" className="h-6 w-6 shrink-0" />
+              <span className="truncate">{t.title}</span>
+              <button type="button" onClick={() => onRemove(i)} className="text-white/40 hover:text-white" aria-label={`Remove ${t.title} from the queue`}>
+                ✕
+              </button>
+            </span>
+          ))}
+          {queue.length > 12 && <span className="shrink-0 text-[11px] text-white/45">+{queue.length - 12} more</span>}
+          <button type="button" onClick={onClear} className="ml-1 shrink-0 text-[11px] font-bold text-white/45 underline hover:text-white">
+            Clear
+          </button>
+        </div>
+      )}
+    </section>
+  );
 }
 
 interface DeckPanelProps {
   side: Side;
   ui: DeckUi;
   live: Live;
+  partnerKey: { pc: number; minor: boolean } | null;
   onPlay: () => void;
   onCue: () => void;
   onSeek: (t: number) => void;
   onChange: (p: Partial<DeckUi>) => void;
   onHotCue: (i: number, clear: boolean) => void;
   onLoop: (beats: number) => void;
+  onRoll: (beats: number | null) => void;
   onLoopSize: (k: number) => void;
   onLoopIn: () => void;
   onLoopOut: () => void;
@@ -652,7 +1016,9 @@ interface DeckPanelProps {
   onTap: () => void;
   onScaleBpm: (k: number) => void;
   onSync: () => void;
+  onKeySync: () => void;
   onNudge: (k: number) => void;
+  onScratch: (v: number | null, back?: number) => void;
   onBrake: () => void;
 }
 
@@ -666,16 +1032,27 @@ function DeckPanel(props: DeckPanelProps) {
   const dur = live.dur || t?.duration || 0;
   const grid = gridOf(ui);
   const rate = rateOf(ui, kind);
+  const key = heardKey(ui, kind);
+  const keyOk = key && props.partnerKey ? keysMatch(key, props.partnerKey) : null;
   const [delMode, setDelMode] = useState(false);
   const [jump, setJump] = useState(4);
   const marks: Marks = { beat: grid, loop: ui.loop, hotCues: ui.hotCues };
   // a record spins at 33⅓ rpm: 200 degrees per second of music
   const angle = (live.pos * 200) % 360;
-  const scratch = useRef<{ a: number; pos: number } | null>(null);
+  /** the hand on the record: angle, time, song position, and how it is used (scratch, bend or search) */
+  const hand = useRef<{ a: number; t: number; pos: number; mode: 'scratch' | 'bend' | 'search'; still: number } | null>(null);
   const platter = useRef<HTMLDivElement>(null);
   const angleAt = (x: number, y: number) => {
     const r = platter.current!.getBoundingClientRect();
     return (Math.atan2(y - (r.top + r.height / 2), x - (r.left + r.width / 2)) * 180) / Math.PI;
+  };
+  const letGo = () => {
+    const h = hand.current;
+    if (!h) return;
+    clearTimeout(h.still);
+    hand.current = null;
+    if (h.mode === 'scratch') props.onScratch(null);
+    if (h.mode === 'bend') props.onNudge(0);
   };
   const noWebAudio = kind !== 'audio';
   return (
@@ -686,7 +1063,7 @@ function DeckPanel(props: DeckPanelProps) {
         </span>
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-bold text-white">{t ? t.title : 'Empty deck'}</p>
-          <p className="truncate text-xs text-white/55">{t ? t.artist : 'Load a song from the list below'}</p>
+          <p className="truncate text-xs text-white/55">{t ? t.artist : 'Load a song from a playlist below'}</p>
         </div>
         <div className="text-right font-mono text-xs tabular-nums">
           <p className="text-white">{formatDuration(live.pos)}</p>
@@ -694,7 +1071,7 @@ function DeckPanel(props: DeckPanelProps) {
         </div>
       </div>
 
-      {/* tempo: BPM (at the current pitch), TAP, ×2 / ÷2, SYNC */}
+      {/* tempo: BPM (at the current pitch), TAP, ×2 / ÷2, SYNC; key */}
       <div className="mt-3 flex flex-wrap items-center gap-1.5">
         <div className="mr-1 min-w-[5.5rem] rounded-lg bg-black/50 px-2.5 py-1 ring-1 ring-white/10" title={grid ? (grid.source === 'audio' ? 'Tempo found in the song’s audio' : grid.source === 'live' ? 'Tempo measured while the song plays' : 'Tempo tapped by hand') : 'Tempo not known yet: play the song, or tap TAP along with the beat'}>
           <p className="font-mono text-lg font-bold leading-tight tabular-nums text-white">{grid ? (grid.bpm * rate).toFixed(1) : '---.-'}</p>
@@ -712,7 +1089,13 @@ function DeckPanel(props: DeckPanelProps) {
         <button type="button" onClick={props.onSync} disabled={!t} className={`${smallBtn} !px-3 text-[#06d6a0]`} aria-label={`Sync deck ${side} to the other deck`}>
           SYNC
         </button>
-        <span className="ml-auto text-[10px] font-semibold uppercase tracking-wider text-white/35">{kind === 'youtube' ? 'YouTube' : kind === 'plain' ? 'Audio' : 'Full mixer'}</span>
+        <div
+          className={`ml-auto min-w-[4.5rem] rounded-lg bg-black/50 px-2.5 py-1 text-right ring-1 ${keyOk === true ? 'ring-[#06d6a0]' : keyOk === false ? 'ring-pulse/60' : 'ring-white/10'}`}
+          title={key ? (keyOk === true ? 'Mixes well with the other deck’s key' : keyOk === false ? 'Clashes with the other deck’s key: try KEY SYNC' : 'Key of the song') : kind === 'audio' ? 'The key shows once the song’s audio has been read' : 'Key: Full mixer songs only'}
+        >
+          <p className="font-mono text-lg font-bold leading-tight text-white">{key ? camelot(key) : '--'}</p>
+          <p className="text-[9px] font-bold tracking-widest text-white/40">KEY {key ? keyName(key) : ''}</p>
+        </div>
       </div>
 
       <div className="mt-2 h-20 overflow-hidden rounded-xl bg-black/70 ring-1 ring-white/10">
@@ -728,7 +1111,7 @@ function DeckPanel(props: DeckPanelProps) {
             : kind === 'plain'
               ? 'This source does not share its audio · waveform is a sketch'
               : ui.waveReal
-                ? 'Waveform and beat grid from the song’s audio'
+                ? 'Waveform, beat grid and key from the song’s audio'
                 : ui.waveFailed
                   ? 'The audio is too slow to read in advance · the played part and the tempo are measured live'
                   : 'Reading the song’s audio… the played part is measured live'
@@ -740,47 +1123,72 @@ function DeckPanel(props: DeckPanelProps) {
         <div className={kind === 'youtube' ? 'aspect-video w-full overflow-hidden rounded-2xl bg-black ring-1 ring-white/10' : 'hidden'}>
           <div id={`dj-yt-${side}`} className="h-full w-full [&>iframe]:h-full [&>iframe]:w-full" />
         </div>
-        {/* the platter: a spinning record; drag it round to scratch / jog through the song */}
-        <div
-          hidden={kind === 'youtube'}
-          ref={platter}
-          role="slider"
-          aria-label={`Deck ${side} jog wheel`}
-          aria-valuemin={0}
-          aria-valuemax={Math.round(dur)}
-          aria-valuenow={Math.round(live.pos)}
-          tabIndex={0}
-          onKeyDown={(e) => {
-            if (e.key === 'ArrowRight') onSeek(live.pos + 2);
-            if (e.key === 'ArrowLeft') onSeek(live.pos - 2);
-          }}
-          onPointerDown={(e) => {
-            if (!t) return;
-            (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-            scratch.current = { a: angleAt(e.clientX, e.clientY), pos: live.pos };
-          }}
-          onPointerMove={(e) => {
-            const s = scratch.current;
-            if (!s) return;
-            let d = angleAt(e.clientX, e.clientY) - s.a;
-            if (d > 180) d -= 360;
-            if (d < -180) d += 360;
-            s.a += d;
-            s.pos = Math.max(0, s.pos + d / 200);
-            onSeek(s.pos);
-          }}
-          onPointerUp={() => (scratch.current = null)}
-          className="relative mx-auto aspect-square w-full max-w-[13rem] cursor-grab touch-none select-none rounded-full shadow-[0_20px_50px_-20px_rgba(0,0,0,0.9)] active:cursor-grabbing"
-          style={{ background: 'repeating-radial-gradient(circle at 50% 50%, #0b0b0b 0 2px, #161616 2px 4px)' }}
-        >
-          <div className="absolute inset-0 rounded-full ring-1 ring-white/10" style={{ transform: `rotate(${angle}deg)` }}>
-            <div className="absolute left-1/2 top-[6%] h-[10%] w-[3px] -translate-x-1/2 rounded-full" style={{ background: ACCENT[side] }} />
-            <div className="absolute inset-[30%] overflow-hidden rounded-full ring-2 ring-black">
-              {t ? <Artwork src={t.artwork} mirrors={t.artworkMirrors} alt="" rounded="rounded-full" className="h-full w-full" /> : <div className="h-full w-full bg-pulse/30" />}
+        {/* the platter: vinyl on → touch to scratch; off → turn to bend the tempo; paused → turn to search */}
+        <div className={kind === 'youtube' ? 'hidden' : 'flex flex-col items-center gap-2'}>
+          <div
+            ref={platter}
+            role="slider"
+            aria-label={`Deck ${side} jog wheel`}
+            aria-valuemin={0}
+            aria-valuemax={Math.round(dur)}
+            aria-valuenow={Math.round(live.pos)}
+            tabIndex={0}
+            onKeyDown={(e) => {
+              if (e.key === 'ArrowRight') onSeek(live.pos + 2);
+              if (e.key === 'ArrowLeft') onSeek(live.pos - 2);
+            }}
+            onPointerDown={(e) => {
+              if (!t) return;
+              (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+              const mode = !live.playing ? 'search' : ui.vinyl ? 'scratch' : 'bend';
+              hand.current = { a: angleAt(e.clientX, e.clientY), t: performance.now(), pos: live.pos, mode, still: 0 };
+              if (mode === 'scratch') props.onScratch(0); // the hand stops the record
+            }}
+            onPointerMove={(e) => {
+              const h = hand.current;
+              if (!h) return;
+              let d = angleAt(e.clientX, e.clientY) - h.a;
+              if (d > 180) d -= 360;
+              if (d < -180) d += 360;
+              const now = performance.now();
+              const dt = Math.max(0.008, (now - h.t) / 1000);
+              h.a += d;
+              h.t = now;
+              const secs = d / 200; // seconds of music the hand moved the record
+              if (h.mode === 'search') {
+                h.pos = Math.max(0, h.pos + secs);
+                onSeek(h.pos);
+              } else if (h.mode === 'bend') {
+                props.onNudge(Math.max(-0.2, Math.min(0.2, (secs / dt) * 0.15)));
+              } else {
+                props.onScratch(Math.abs(secs / dt), secs < 0 ? -secs * 2 : 0);
+                // a hand held still stops the record
+                clearTimeout(h.still);
+                h.still = window.setTimeout(() => hand.current === h && props.onScratch(0), 70);
+              }
+            }}
+            onPointerUp={letGo}
+            onPointerCancel={letGo}
+            className="relative mx-auto aspect-square w-full max-w-[13rem] cursor-grab touch-none select-none rounded-full shadow-[0_20px_50px_-20px_rgba(0,0,0,0.9)] active:cursor-grabbing"
+            style={{ background: 'repeating-radial-gradient(circle at 50% 50%, #0b0b0b 0 2px, #161616 2px 4px)' }}
+          >
+            <div className="absolute inset-0 rounded-full ring-1 ring-white/10" style={{ transform: `rotate(${angle}deg)` }}>
+              <div className="absolute left-1/2 top-[6%] h-[10%] w-[3px] -translate-x-1/2 rounded-full" style={{ background: ACCENT[side] }} />
+              <div className="absolute inset-[30%] overflow-hidden rounded-full ring-2 ring-black">
+                {t ? <Artwork src={t.artwork} mirrors={t.artworkMirrors} alt="" rounded="rounded-full" className="h-full w-full" /> : <div className="h-full w-full bg-pulse/30" />}
+              </div>
+              <div className="absolute left-1/2 top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white/80" />
             </div>
-            <div className="absolute left-1/2 top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white/80" />
+            {live.playing && <div className="pointer-events-none absolute -inset-1 animate-pulse rounded-full ring-2 ring-pulse/40" />}
           </div>
-          {live.playing && <div className="pointer-events-none absolute -inset-1 animate-pulse rounded-full ring-2 ring-pulse/40" />}
+          <div className="flex gap-1.5">
+            <button type="button" onClick={() => onChange({ vinyl: !ui.vinyl })} className={`${smallBtn} ${ui.vinyl ? onBtn : ''}`} aria-pressed={ui.vinyl} title="Vinyl: touch the record to scratch. Off: turning it bends the tempo, like a CD player.">
+              VINYL
+            </button>
+            <button type="button" onClick={() => onChange({ slip: !ui.slip })} className={`${smallBtn} ${ui.slip ? onBtn : ''}`} aria-pressed={ui.slip} title="Slip: after a loop or scratch, the song carries on where it would have been">
+              SLIP
+            </button>
+          </div>
         </div>
 
         {/* pitch fader with range, key lock and pitch bend */}
@@ -827,8 +1235,8 @@ function DeckPanel(props: DeckPanelProps) {
               </button>
             ))}
           </div>
-          <button type="button" onClick={() => onChange({ keyLock: !ui.keyLock })} disabled={kind === 'youtube'} className={`rounded-md px-2 py-0.5 text-[10px] font-bold disabled:opacity-30 ${ui.keyLock ? 'bg-pulse text-white' : 'bg-white/10 text-white/60'}`} aria-pressed={ui.keyLock}>
-            KEY
+          <button type="button" onClick={() => onChange({ keyLock: !ui.keyLock })} disabled={kind === 'youtube'} className={`rounded-md px-2 py-0.5 text-[10px] font-bold disabled:opacity-30 ${ui.keyLock ? 'bg-pulse text-white' : 'bg-white/10 text-white/60'}`} aria-pressed={ui.keyLock} title="Key lock: the voice keeps its pitch when the tempo changes">
+            KEY LOCK
           </button>
         </div>
       </div>
@@ -884,13 +1292,15 @@ function DeckPanel(props: DeckPanelProps) {
         </div>
       </div>
 
-      {/* loops and beat jump */}
+      {/* loops, loop rolls and beat jump */}
       <div className="mt-3 grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
         <div>
-          <span className="text-[10px] font-bold uppercase tracking-widest text-white/50">Loop {ui.loop ? `· ${ui.loop.beats ? `${ui.loop.beats} beat${ui.loop.beats === 1 ? '' : 's'}` : `${(ui.loop.end - ui.loop.start).toFixed(2)} s`}` : ''}</span>
+          <span className="text-[10px] font-bold uppercase tracking-widest text-white/50">
+            Loop {ui.loop ? `· ${ui.loop.roll ? 'roll ' : ''}${ui.loop.beats ? `${ui.loop.beats} beat${ui.loop.beats === 1 ? '' : 's'}` : `${(ui.loop.end - ui.loop.start).toFixed(2)} s`}` : ''}
+          </span>
           <div className="mt-1.5 flex flex-wrap gap-1">
             {LOOP_BEATS.map((b) => (
-              <button key={b} type="button" disabled={!t} onClick={() => props.onLoop(b)} className={`${smallBtn} min-w-[2.1rem] ${ui.loop?.beats === b ? onBtn : ''}`} aria-pressed={ui.loop?.beats === b} aria-label={`Deck ${side} ${b} beat loop`}>
+              <button key={b} type="button" disabled={!t} onClick={() => props.onLoop(b)} className={`${smallBtn} min-w-[2.1rem] ${ui.loop?.beats === b && !ui.loop.roll ? onBtn : ''}`} aria-pressed={ui.loop?.beats === b && !ui.loop.roll} aria-label={`Deck ${side} ${b} beat loop`}>
                 {b}
               </button>
             ))}
@@ -903,9 +1313,31 @@ function DeckPanel(props: DeckPanelProps) {
             <button type="button" disabled={!t} onClick={props.onLoopIn} className={`${smallBtn} ${ui.loopIn != null && !ui.loop ? '!text-[#ffd166]' : ''}`}>
               IN
             </button>
-            <button type="button" disabled={!t} onClick={props.onLoopOut} className={`${smallBtn} ${ui.loop ? onBtn : ''}`}>
+            <button type="button" disabled={!t} onClick={props.onLoopOut} className={`${smallBtn} ${ui.loop && !ui.loop.roll ? onBtn : ''}`}>
               {ui.loop ? 'EXIT' : 'OUT'}
             </button>
+          </div>
+          <div className="mt-1.5 flex flex-wrap items-center gap-1">
+            <span className="mr-1 text-[10px] font-bold uppercase tracking-widest text-white/40" title="Hold a pad: a short loop; let go and the song is where it would have been">
+              Roll
+            </span>
+            {ROLLS.map(([b, label]) => (
+              <button
+                key={b}
+                type="button"
+                disabled={!t || kind === 'youtube'}
+                onPointerDown={(e) => {
+                  (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+                  props.onRoll(b);
+                }}
+                onPointerUp={() => props.onRoll(null)}
+                onPointerCancel={() => props.onRoll(null)}
+                className={`${smallBtn} min-w-[2.1rem] touch-none ${ui.loop?.roll && ui.loop.beats === b ? onBtn : ''}`}
+                aria-label={`Deck ${side} loop roll ${label} beat (hold)`}
+              >
+                {label}
+              </button>
+            ))}
           </div>
         </div>
         <div>
@@ -924,41 +1356,80 @@ function DeckPanel(props: DeckPanelProps) {
         </div>
       </div>
 
-      {/* filter and effects */}
+      {/* filter, effects and key shift */}
       {noWebAudio ? (
         <p className="mt-4 rounded-2xl bg-black/30 px-3 py-3 text-center text-[11px] leading-relaxed text-white/50 ring-1 ring-white/[0.06]">
           {kind === 'youtube'
-            ? 'YouTube song: volume, crossfader, hot cues, loops, beat jump and TAP work. EQ, filter, effects and pitch need the raw audio, which YouTube does not share.'
-            : 'This source does not share its raw audio: pitch, hot cues, loops and sync work; EQ, filter and effects do not.'}
+            ? 'YouTube song: volume, crossfader, hot cues, loops, beat jump and TAP work. EQ, filter, effects, key, scratch and pitch need the raw audio, which YouTube does not share.'
+            : 'This source does not share its raw audio: pitch, scratch, hot cues, loops and sync work; EQ, filter, effects and key do not.'}
         </p>
       ) : (
-        <div className="mt-4 grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 rounded-2xl bg-black/30 p-2.5 ring-1 ring-white/[0.06]">
-          <Knob
-            label="Filter"
-            value={ui.filter}
-            min={-1}
-            max={1}
-            step={0.02}
-            rest={0}
-            onChange={(v) => onChange({ filter: Math.abs(v) < 0.04 ? 0 : v })}
-            display={ui.filter === 0 ? 'OFF' : `${ui.filter < 0 ? 'LOW' : 'HIGH'} ${Math.round(Math.abs(ui.filter) * 100)}`}
-            aria={`Deck ${side} filter`}
-          />
-          <div className="min-w-0">
-            <span className="text-[10px] font-bold uppercase tracking-widest text-white/50">Effect</span>
-            <div className="mt-1 flex flex-wrap gap-1">
-              {FX_KINDS.map((k) => (
-                <button key={k} type="button" onClick={() => onChange({ fx: k, fxAmount: ui.fx === k && ui.fxAmount > 0 ? ui.fxAmount : Math.max(ui.fxAmount, 0.4) })} className={`${smallBtn} uppercase ${ui.fx === k && ui.fxAmount > 0 ? onBtn : ''}`} aria-pressed={ui.fx === k && ui.fxAmount > 0}>
-                  {k}
+        <>
+          <div className="mt-4 grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 rounded-2xl bg-black/30 p-2.5 ring-1 ring-white/[0.06]">
+            <Knob
+              label="Filter"
+              value={ui.filter}
+              min={-1}
+              max={1}
+              step={0.02}
+              rest={0}
+              onChange={(v) => onChange({ filter: Math.abs(v) < 0.04 ? 0 : v })}
+              display={ui.filter === 0 ? 'OFF' : `${ui.filter < 0 ? 'LOW' : 'HIGH'} ${Math.round(Math.abs(ui.filter) * 100)}`}
+              aria={`Deck ${side} filter`}
+            />
+            <div className="min-w-0">
+              <span className="text-[10px] font-bold uppercase tracking-widest text-white/50" title="Tap an effect to switch it on (several can run at once); the knob sets the one with the white outline; tap it again to switch it off">Effects</span>
+              <div className="mt-1 flex flex-wrap gap-1">
+                {FX_KINDS.map((k) => (
+                  <button
+                    key={k}
+                    type="button"
+                    // off → on; on (not in focus) → focus it; on and in focus → off
+                    onClick={() => onChange({ fxOn: { ...ui.fxOn, [k]: !(ui.fxOn[k] && ui.fxFocus === k) }, fxFocus: k })}
+                    className={`${smallBtn} uppercase ${ui.fxOn[k] ? onBtn : ''} ${ui.fxFocus === k ? 'outline outline-2 outline-offset-1 outline-white/60' : ''}`}
+                    aria-pressed={ui.fxOn[k]}
+                    title={k === 'gate' ? 'Gate: chops the sound on the 8th notes, in time' : undefined}
+                  >
+                    {FX_LABELS[k]}
+                  </button>
+                ))}
+                <button type="button" onClick={() => onChange({ fxOn: fxOff() })} disabled={!FX_KINDS.some((k) => ui.fxOn[k])} className={smallBtn}>
+                  ALL OFF
                 </button>
-              ))}
-              <button type="button" onClick={() => onChange({ fxAmount: 0 })} disabled={ui.fxAmount === 0} className={smallBtn}>
-                OFF
-              </button>
+              </div>
             </div>
+            <Knob
+              label={FX_LABELS[ui.fxFocus]}
+              value={ui.fx[ui.fxFocus]}
+              min={0}
+              max={1}
+              step={0.02}
+              rest={0.5}
+              onChange={(v) => onChange({ fx: { ...ui.fx, [ui.fxFocus]: v } })}
+              display={`${Math.round(ui.fx[ui.fxFocus] * 100)}%${ui.fxOn[ui.fxFocus] ? '' : ' off'}`}
+              aria={`Deck ${side} ${FX_LABELS[ui.fxFocus]} amount`}
+            />
           </div>
-          <Knob label="Amount" value={ui.fxAmount} min={0} max={1} step={0.02} rest={0} onChange={(v) => onChange({ fxAmount: v })} display={ui.fxAmount === 0 ? 'OFF' : `${Math.round(ui.fxAmount * 100)}%`} aria={`Deck ${side} effect amount`} />
-        </div>
+          <div className="mt-2 flex flex-wrap items-center gap-1.5 rounded-2xl bg-black/30 px-2.5 py-2 ring-1 ring-white/[0.06]">
+            <span className="mr-1 text-[10px] font-bold uppercase tracking-widest text-white/50">Key shift</span>
+            <button type="button" disabled={!t} onClick={() => onChange({ keyShift: Math.max(-6, ui.keyShift - 1) })} className={smallBtn} aria-label={`Deck ${side} key down a semitone`}>
+              ♭
+            </button>
+            <span className="min-w-[2.2rem] text-center font-mono text-xs tabular-nums text-white">
+              {ui.keyShift > 0 ? '+' : ''}
+              {ui.keyShift}
+            </span>
+            <button type="button" disabled={!t} onClick={() => onChange({ keyShift: Math.min(6, ui.keyShift + 1) })} className={smallBtn} aria-label={`Deck ${side} key up a semitone`}>
+              ♯
+            </button>
+            <button type="button" disabled={!ui.keyShift} onClick={() => onChange({ keyShift: 0 })} className={smallBtn}>
+              RESET
+            </button>
+            <button type="button" disabled={!key} onClick={props.onKeySync} className={`${smallBtn} text-[#06d6a0]`} title="Shift this song’s key to match the other deck">
+              KEY SYNC
+            </button>
+          </div>
+        </>
       )}
     </section>
   );
@@ -1016,6 +1487,7 @@ function Meter({ level }: { level: number }) {
 }
 
 function Mixer({
+  sides,
   xfade,
   setXfade,
   curve,
@@ -1024,10 +1496,11 @@ function Mixer({
   setMaster,
   ui,
   live,
-  kinds,
   onVolume,
   onEq,
+  onPfl,
 }: {
+  sides: Side[];
   xfade: number;
   setXfade: (v: number) => void;
   curve: XfadeCurve;
@@ -1036,47 +1509,61 @@ function Mixer({
   setMaster: (v: number) => void;
   ui: Record<Side, DeckUi>;
   live: Record<Side, Live>;
-  kinds: Record<Side, DeckKind>;
   onVolume: (side: Side, v: number) => void;
   onEq: (side: Side, eq: Record<EqBand, number>) => void;
+  onPfl: (side: Side) => void;
 }) {
+  // channel order on the mixer: C A | B D (left of the crossfader, then right)
+  const order = sides.length === 4 ? (['C', 'A', 'B', 'D'] as Side[]) : sides;
+  const kindOf = (s: Side): DeckKind => (ui[s].track ? deckKindFor(ui[s].track!) : 'audio');
   return (
     <section className="flex flex-col items-center rounded-3xl bg-gradient-to-b from-white/[0.06] to-white/[0.02] p-4 ring-1 ring-white/10" aria-label="Mixer">
       <p className="text-[11px] font-bold uppercase tracking-[0.3em] text-white/50">Mixer</p>
 
       {/* 3-band EQ per channel, the way a club mixer has it */}
-      <div className="mt-3 grid w-full grid-cols-2 gap-x-2 gap-y-2">
-        {SIDES.map((side) => (
+      <div className="mt-3 grid w-full gap-x-1 gap-y-2" style={{ gridTemplateColumns: `repeat(${order.length}, minmax(0, 1fr))` }}>
+        {order.map((side) => (
           <div key={side} className="flex flex-col items-center gap-1.5">
             {(['high', 'mid', 'low'] as EqBand[]).map((b) => (
-              <EqKnob key={b} band={b} side={side} value={ui[side].eq[b]} disabled={kinds[side] !== 'audio'} onChange={(v) => onEq(side, { ...ui[side].eq, [b]: v })} />
+              <EqKnob key={b} band={b} side={side} value={ui[side].eq[b]} disabled={kindOf(side) !== 'audio'} onChange={(v) => onEq(side, { ...ui[side].eq, [b]: v })} />
             ))}
           </div>
         ))}
       </div>
 
-      <div className="mt-4 flex items-end justify-center gap-4">
-        {SIDES.map((side) => (
+      <div className="mt-4 grid w-full items-end justify-items-center gap-1" style={{ gridTemplateColumns: `repeat(${order.length}, minmax(0, 1fr))` }}>
+        {order.map((side) => (
           <div key={side} className="flex flex-col items-center gap-2">
-            <div className="flex items-end gap-2">
-              {side === 'B' && <Meter level={live.B.level} />}
+            <div className="flex items-end gap-1">
+              {!isLeft(side) && <Meter level={live[side].level} />}
               <input type="range" min={0} max={1} step={0.01} value={ui[side].volume} onChange={(e) => onVolume(side, Number(e.target.value))} aria-label={`Deck ${side} volume`} className="dj-vfader h-36" />
-              {side === 'A' && <Meter level={live.A.level} />}
+              {isLeft(side) && <Meter level={live[side].level} />}
             </div>
             <span className="font-display text-sm font-extrabold" style={{ color: ACCENT[side] }}>
               {side}
             </span>
+            <button
+              type="button"
+              onClick={() => onPfl(side)}
+              disabled={kindOf(side) !== 'audio'}
+              className={`rounded-md px-1.5 py-0.5 text-[11px] font-bold disabled:opacity-30 ${ui[side].pfl ? 'bg-[#ffd166] text-black' : 'bg-white/10 text-white/60'}`}
+              aria-pressed={ui[side].pfl}
+              aria-label={`Deck ${side} headphone cue`}
+              title="Hear this deck in the headphones (choose them under Headphones)"
+            >
+              🎧
+            </button>
           </div>
         ))}
       </div>
 
       <div className="mt-5 w-full">
         <div className="flex items-center justify-between text-[10px] font-bold text-white/50">
-          <span>A</span>
+          <span>{sides.length === 4 ? 'A C' : 'A'}</span>
           <button type="button" onClick={() => setCurve(curve === 'smooth' ? 'cut' : 'smooth')} className="rounded bg-white/10 px-1.5 py-0.5 text-[9px] tracking-widest text-white/70" title="Smooth: blend. Cut: both full until the edges (for scratching).">
             CURVE: {curve.toUpperCase()}
           </button>
-          <span>B</span>
+          <span>{sides.length === 4 ? 'B D' : 'B'}</span>
         </div>
         <input type="range" min={0} max={1} step={0.01} value={xfade} onChange={(e) => setXfade(Number(e.target.value))} onDoubleClick={() => setXfade(0.5)} aria-label="Crossfader" className="dj-xfader mt-1 w-full" />
       </div>
@@ -1189,116 +1676,10 @@ function Shortcuts() {
             Sampler pads: <span className="font-mono text-white">{PADS.map((p) => p.key).join(' ')}</span>
           </li>
           <li>Hot cue pads: tap to set, tap again to jump, right-click (or CLEAR) to remove.</li>
+          <li>Record: with VINYL on, hold the record and move it to scratch. Loop roll pads work while held.</li>
+          <li>Decks C and D, and everything else, can be put on a DJ controller (MIDI).</li>
         </ul>
       </div>
     </details>
-  );
-}
-
-function SourceTag({ track }: { track: Track }) {
-  const kind = deckKindFor(track);
-  const [label, cls] = kind === 'youtube' ? ['YouTube', 'bg-pulse/20 text-pulse'] : kind === 'audio' ? ['Mixer', 'bg-white/15 text-white/80'] : ['Audio', 'bg-white/[0.07] text-white/55'];
-  return <span className={`mr-1.5 rounded px-1.5 py-px text-[9px] font-extrabold uppercase tracking-wider ${cls}`}>{label}</span>;
-}
-
-/** Songs to put on the decks: built rows first, then whatever you search. */
-function Library({ onLoad, loaded }: { onLoad: (side: Side, t: Track) => void; loaded: (Track | null)[] }) {
-  const [text, setText] = useState('');
-  const q = sanitizeQuery(useDebounced(text, 300));
-  const [built, setBuilt] = useState<Track[]>([]);
-  const [found, setFound] = useState<Track[] | null>(null);
-  const [busy, setBusy] = useState(false);
-
-  useEffect(() => {
-    fetch('/catalogue.json')
-      .then((r) => (r.ok ? r.json() : null))
-      .then((c: { hits?: Track[]; rows?: Record<string, Track[]> } | null) => {
-        if (!c) return;
-        const seen = new Set<string>();
-        const all = [...(c.hits ?? []), ...Object.values(c.rows ?? {}).flat()].filter((t) => djPlayable(t) && music.isTrackPlayable(t) && !seen.has(trackKey(t)) && !!seen.add(trackKey(t)));
-        // every source takes turns, so full-mixer songs show up next to the YouTube ones
-        const byKind: Record<DeckKind, Track[]> = { audio: [], youtube: [], plain: [] };
-        for (const t of all) byKind[deckKindFor(t)].push(t);
-        const mixed: Track[] = [];
-        for (let i = 0; mixed.length < all.length; i++) for (const k of ['audio', 'youtube', 'plain'] as DeckKind[]) if (byKind[k][i]) mixed.push(byKind[k][i]);
-        setBuilt(mixed);
-      })
-      .catch(() => undefined);
-  }, []);
-
-  useEffect(() => {
-    if (q.length < 2) {
-      setFound(null);
-      return;
-    }
-    let alive = true;
-    setBusy(true);
-    music
-      .searchTracks(q, { limit: 40 }, { exclude: ['radio'] })
-      .then((list) => alive && setFound(list.filter((t) => djPlayable(t) && music.isTrackPlayable(t))))
-      .catch(() => alive && setFound([]))
-      .finally(() => alive && setBusy(false));
-    return () => {
-      alive = false;
-    };
-  }, [q]);
-
-  const [only, setOnly] = useState<DeckKind | 'all'>('all');
-  const list = (found ?? built).filter((t) => only === 'all' || deckKindFor(t) === only).slice(0, 150);
-  const counts = useMemo(() => {
-    const c: Record<DeckKind | 'all', number> = { all: 0, audio: 0, youtube: 0, plain: 0 };
-    for (const t of found ?? built) (c.all++, c[deckKindFor(t)]++);
-    return c;
-  }, [found, built]);
-  const onDeck = useMemo(() => new Set(loaded.filter(Boolean).map((t) => trackKey(t!))), [loaded]);
-  return (
-    <section className="mt-6 rounded-3xl bg-white/[0.03] p-4 ring-1 ring-white/10" aria-label="Songs for the decks">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="font-display text-xl font-bold text-white">Songs</h2>
-        <input type="search" value={text} onChange={(e) => setText(e.target.value)} placeholder="Search songs to mix…" aria-label="Search songs to mix" maxLength={80} className="input max-w-sm" />
-      </div>
-      <p className="mt-1 text-xs text-white/40">
-        Any full song can go on either deck, and both decks can play at the same time. Songs marked MIXER get everything (EQ, filter, effects, auto BPM, real waveform); YouTube songs play in YouTube’s player on the deck with volume, crossfader, hot cues and loops.
-      </p>
-      <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label="Show songs from">
-        {(
-          [
-            ['all', 'All'],
-            ['audio', 'Full mixer'],
-            ['youtube', 'YouTube'],
-            ['plain', 'Other'],
-          ] as [DeckKind | 'all', string][]
-        )
-          .filter(([k]) => k === 'all' || counts[k] > 0)
-          .map(([k, label]) => (
-            <button key={k} type="button" onClick={() => setOnly(k)} className={`chip ${only === k ? '!bg-pulse !text-white' : ''}`} aria-pressed={only === k}>
-              {label} <span className="ml-1 opacity-60">{counts[k]}</span>
-            </button>
-          ))}
-      </div>
-      <ul className="mt-3 divide-y divide-white/[0.06]">
-        {busy && <li className="py-6 text-center text-sm text-white/50">Searching…</li>}
-        {!busy && list.length === 0 && <li className="py-6 text-center text-sm text-white/50">{found ? 'No songs found that can be mixed.' : 'Loading songs…'}</li>}
-        {!busy &&
-          list.map((t) => (
-            <li key={trackKey(t)} className="flex items-center gap-3 py-2">
-              <Artwork src={t.artwork} mirrors={t.artworkMirrors} alt="" size="sm" rounded="rounded-lg" className="h-11 w-11 shrink-0" />
-              <div className="min-w-0 flex-1">
-                <p className={`truncate text-sm font-semibold ${onDeck.has(trackKey(t)) ? 'text-pulse' : 'text-white'}`}>{t.title}</p>
-                <p className="truncate text-xs text-white/50">
-                  <SourceTag track={t} />
-                  {t.artist}
-                  {t.duration ? ` · ${formatDuration(t.duration)}` : ''}
-                </p>
-              </div>
-              {SIDES.map((side) => (
-                <button key={side} type="button" onClick={() => onLoad(side, t)} className="h-9 w-12 shrink-0 rounded-xl bg-white/[0.07] text-xs font-extrabold text-white ring-1 ring-white/15 transition hover:bg-pulse hover:ring-pulse active:scale-95" aria-label={`Load ${t.title} on deck ${side}`}>
-                  {side} ⇢
-                </button>
-              ))}
-            </li>
-          ))}
-      </ul>
-    </section>
   );
 }

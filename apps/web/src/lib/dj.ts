@@ -3,6 +3,8 @@ import type { Track } from '@sahu/models';
 import { env } from './config';
 import { detectBeat, ENV_RATE } from './beat';
 import { loadApi as loadYouTubeApi, type YTPlayer } from './engines';
+import { createPhaser, createPingPong, createPitchShifter, crushCurve, type PitchShifter } from './dj-fx';
+import { detectKey, type MusicalKey } from './key';
 
 const audius = new AudiusProvider({ appName: env.audiusAppName });
 const sourceCache = new Map<string, Promise<string[]>>();
@@ -25,15 +27,16 @@ export function audioSources(track: Track): Promise<string[]> {
 }
 
 /**
- * DJ MODE AUDIO: two decks mixed in the browser with the Web Audio API.
+ * DJ MODE AUDIO: up to four decks mixed in the browser with the Web Audio API.
  *
- *   deck A: <audio> → low shelf → mid peak → high shelf → channel fader → crossfader A ┐
- *                                                                                     ├→ master → speakers
- *   deck B: <audio> → low shelf → mid peak → high shelf → channel fader → crossfader B ┘
+ *   each deck: <audio> → key shift → 3-band EQ → filter → effects → gate → channel fader → crossfader ┐
+ *                                                                                                     ├→ music bus → master → speakers
+ *   sampler and mic go straight to the master; the music bus ducks under the mic (talkover)          ┘
+ *   the master can be recorded; decks with their headphone cue on also feed a second output.
  *
- * Each deck also has an analyser (level meter). Only sources that allow other sites to read their
- * audio (CORS) can go through Web Audio: Audius does (Access-Control-Allow-Origin: *).
- * Other songs still play on a deck, outside Web Audio, with volume / crossfader / seek but no EQ:
+ * Only sources that allow other sites to read their audio (CORS) can go through Web Audio: Audius
+ * does (Access-Control-Allow-Origin: *). Other songs still play on a deck, outside Web Audio, with
+ * volume / crossfader / seek but no EQ:
  *   YouTube songs → YtDeck (YouTube's official IFrame player, shown on the deck)
  *   other full songs (Jamendo, Archive…) → PlainDeck (an ordinary <audio> element)
  * Audio is streamed, never stored.
@@ -41,6 +44,8 @@ export function audioSources(track: Track): Promise<string[]> {
 
 let ctx: AudioContext | null = null;
 let master: GainNode | null = null;
+/** Every deck plays into the music bus (so the mic's talkover can turn the music down); the bus feeds the master. */
+let musicBus: GainNode | null = null;
 
 /** The shared audio context, created on the first tap (browsers only allow sound after one). */
 export function audioContext(): AudioContext {
@@ -50,6 +55,9 @@ export function audioContext(): AudioContext {
     master = ctx.createGain();
     master.gain.value = masterLevel;
     master.connect(ctx.destination);
+    musicBus = ctx.createGain();
+    musicBus.gain.value = duck;
+    musicBus.connect(master);
   }
   if (ctx.state === 'suspended') void ctx.resume();
   return ctx;
@@ -87,8 +95,169 @@ export function crossfadeGains(pos: number, curve: XfadeCurve = 'smooth'): [numb
 }
 
 export type EqBand = 'low' | 'mid' | 'high';
-export type FxKind = 'echo' | 'reverb' | 'flanger';
-export const FX_KINDS: FxKind[] = ['echo', 'reverb', 'flanger'];
+export type FxKind = 'echo' | 'pingpong' | 'reverb' | 'flanger' | 'phaser' | 'crush' | 'gate';
+export const FX_KINDS: FxKind[] = ['echo', 'pingpong', 'reverb', 'flanger', 'phaser', 'crush', 'gate'];
+export const FX_LABELS: Record<FxKind, string> = { echo: 'Echo', pingpong: 'Ping-pong', reverb: 'Reverb', flanger: 'Flanger', phaser: 'Phaser', crush: 'Crush', gate: 'Gate' };
+export type FxAmounts = Record<FxKind, number>;
+export const noFx = (): FxAmounts => ({ echo: 0, pingpong: 0, reverb: 0, flanger: 0, phaser: 0, crush: 0, gate: 0 });
+
+/* ---------- the booth: talkover, mic, recording, headphones ---------- */
+
+/** Music level while the mic talks over it (1 = no ducking). */
+let duck = 1;
+
+export function setTalkover(on: boolean): void {
+  duck = on ? 0.3 : 1;
+  for (const d of outsideDecks) d.applyVolume();
+  if (musicBus) musicBus.gain.setTargetAtTime(duck, musicBus.context.currentTime, 0.08);
+}
+
+let mic: { stream: MediaStream; gain: GainNode; meter: AnalyserNode; buf: Float32Array<ArrayBuffer> } | null = null;
+
+/** Switch the microphone on (the browser asks the listener first). It plays through the master. */
+export async function micOn(volume: number): Promise<void> {
+  if (mic) return;
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+  const ac = audioContext();
+  const src = ac.createMediaStreamSource(stream);
+  const gain = ac.createGain();
+  gain.gain.value = volume;
+  const meter = ac.createAnalyser();
+  meter.fftSize = 512;
+  src.connect(gain).connect(master!);
+  gain.connect(meter);
+  mic = { stream, gain, meter, buf: new Float32Array(512) };
+}
+export function micOff(): void {
+  if (!mic) return;
+  mic.stream.getTracks().forEach((t) => t.stop());
+  mic.gain.disconnect();
+  mic = null;
+}
+export function setMicVolume(v: number): void {
+  if (mic) mic.gain.gain.value = Math.max(0, Math.min(1.5, v));
+}
+export function micLevel(): number {
+  if (!mic) return 0;
+  mic.meter.getFloatTimeDomainData(mic.buf);
+  let s = 0;
+  for (const x of mic.buf) s += x * x;
+  return Math.min(1, Math.sqrt(s / mic.buf.length) * 3);
+}
+
+let recorder: { rec: MediaRecorder; chunks: Blob[]; dest: MediaStreamAudioDestinationNode; type: string } | null = null;
+
+/** True when this browser can record the mix. */
+export function canRecord(): boolean {
+  return typeof window !== 'undefined' && 'MediaRecorder' in window;
+}
+
+/** Start recording what the master plays (Web Audio decks, sampler, mic). */
+export function startRecording(): void {
+  if (recorder) return;
+  const ac = audioContext();
+  const dest = ac.createMediaStreamDestination();
+  master!.connect(dest);
+  const type = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus'].find((t) => MediaRecorder.isTypeSupported(t)) ?? '';
+  const rec = new MediaRecorder(dest.stream, type ? { mimeType: type, audioBitsPerSecond: 192_000 } : undefined);
+  const chunks: Blob[] = [];
+  rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+  rec.start(1000);
+  recorder = { rec, chunks, dest, type: rec.mimeType || type || 'audio/webm' };
+}
+/** Stop recording; the finished mix as a file (null when nothing was recorded). */
+export function stopRecording(): Promise<Blob | null> {
+  const r = recorder;
+  recorder = null;
+  if (!r) return Promise.resolve(null);
+  return new Promise((resolve) => {
+    r.rec.onstop = () => {
+      master?.disconnect(r.dest);
+      resolve(r.chunks.length ? new Blob(r.chunks, { type: r.type }) : null);
+    };
+    r.rec.stop();
+  });
+}
+
+/**
+ * Headphones (pre-listen / PFL): decks with their CUE button on play into a separate output, sent
+ * to an audio device the DJ picks (their headphones), so the next song can be heard before the crowd does.
+ */
+let cue: { bus: GainNode; deckIn: GainNode; masterIn: GainNode; el: HTMLAudioElement } | null = null;
+let cueDevice = '';
+
+export function canPickOutput(): boolean {
+  return typeof HTMLMediaElement !== 'undefined' && 'setSinkId' in HTMLMediaElement.prototype;
+}
+
+/** The headphone bus (made on first use). */
+export function cueInput(): GainNode {
+  if (!cue) {
+    const ac = audioContext();
+    const bus = ac.createGain();
+    const deckIn = ac.createGain();
+    const masterIn = ac.createGain();
+    masterIn.gain.value = 0;
+    deckIn.connect(bus);
+    masterIn.connect(bus);
+    master!.connect(masterIn);
+    const dest = ac.createMediaStreamDestination();
+    bus.connect(dest);
+    const el = new Audio();
+    el.srcObject = dest.stream;
+    el.muted = !cueDevice;
+    cue = { bus, deckIn, masterIn, el };
+  }
+  return cue.deckIn;
+}
+
+/** Send the headphone mix to this output device ('' = off). */
+export async function setCueOutput(deviceId: string): Promise<void> {
+  cueDevice = deviceId;
+  cueInput();
+  const el = cue!.el as HTMLAudioElement & { setSinkId(id: string): Promise<void> };
+  if (deviceId) {
+    await el.setSinkId(deviceId);
+    el.muted = false;
+    await el.play().catch(() => undefined);
+  } else {
+    el.muted = true;
+    el.pause();
+  }
+}
+/** Headphone mix: 0 = only the cued decks, 1 = only the master. */
+export function setCueMix(v: number): void {
+  cueInput();
+  cue!.deckIn.gain.value = 1 - v;
+  cue!.masterIn.gain.value = v;
+}
+export function setCueVolume(v: number): void {
+  cueInput();
+  cue!.bus.gain.value = Math.max(0, Math.min(1.2, v));
+}
+/** The audio outputs of this computer (names show once the browser has been allowed the mic once). */
+export async function audioOutputs(): Promise<{ id: string; label: string }[]> {
+  if (!navigator.mediaDevices?.enumerateDevices) return [];
+  const all = await navigator.mediaDevices.enumerateDevices();
+  return all.filter((d) => d.kind === 'audiooutput' && d.deviceId !== 'default' && d.deviceId !== 'communications').map((d, i) => ({ id: d.deviceId, label: d.label || `Output ${i + 1}` }));
+}
+
+/**
+ * Scratching a plain <audio>: the record's speed follows the hand (tape-like pitch), held still it
+ * barely moves, let go and it returns to the deck's speed. `v` = seconds of music per second, null = let go.
+ */
+function scratchElement(el: HTMLAudioElement, v: number | null, rate: number, keyLock: boolean): void {
+  if (v === null) {
+    el.playbackRate = rate;
+    el.preservesPitch = keyLock;
+    el.muted = false;
+    return;
+  }
+  el.preservesPitch = false;
+  const s = Math.abs(v);
+  el.muted = s < 0.08;
+  el.playbackRate = Math.max(0.0625, Math.min(4, s));
+}
 
 /** Slows a playing <audio> down to a stop like a turntable losing power, then pauses it. */
 function brakeElement(el: HTMLAudioElement, keyLock: boolean, done: () => void, ms = 1100): void {
@@ -159,8 +328,17 @@ export interface DjDeck {
   setCrossfade(g: number): void;
   /** Filter knob: −1 = low-pass (muffled), 0 = off, +1 = high-pass (thin). Web Audio decks only. */
   setFilter(v: number): void;
-  /** One effect at a time, `amount` 0–1 wet; `beat` = seconds per beat (the echo follows the tempo). Web Audio decks only. */
-  setFx(kind: FxKind, amount: number, beat: number): void;
+  /**
+   * Effects, each 0 (off) … 1; `beat` = seconds per beat as heard (echoes and the gate follow the
+   * tempo), `nextBeat` = seconds until the next beat (the gate opens on the beat). Web Audio decks only.
+   */
+  setFx(amounts: FxAmounts, beat: number, nextBeat: number): void;
+  /** Key shift in semitones, the tempo stays. Web Audio decks only. */
+  setKey(semitones: number): void;
+  /** Hand on the record: `v` = speed in seconds of music per second, null = let go. */
+  scratch(v: number | null): void;
+  /** Send this deck to the headphones (pre-listen). Web Audio decks only. */
+  setPfl(on: boolean): void;
   /** Turntable stop. YouTube just pauses. */
   brake(): void;
   bands(): { low: number; mid: number; high: number };
@@ -185,8 +363,21 @@ export class Deck implements DjDeck {
   private readonly lp: BiquadFilterNode;
   private readonly hp: BiquadFilterNode;
   private readonly echo: DelayNode;
-  private readonly wet: Record<FxKind, GainNode>;
+  private readonly pingpong: ReturnType<typeof createPingPong>;
+  private readonly wet: Record<Exclude<FxKind, 'gate'>, GainNode>;
+  /** the dry sound (turned down while the crusher is on, so the grit is heard) */
+  private readonly dry: GainNode;
+  /** the trance gate: chops everything (dry and effects) on the 8th notes */
+  private readonly gate: GainNode;
+  private readonly gateDepth: GainNode;
+  private gateOsc: OscillatorNode | null = null;
+  private gateKey = '';
+  private readonly shifter: PitchShifter;
+  private readonly unshifted: GainNode;
+  private readonly shifted: GainNode;
+  private readonly pfl: GainNode;
   private keyLock = true;
+  private rate = 1;
   track: Track | null = null;
   cue = 0;
   /** The other addresses of this song still to try when one fails. */
@@ -195,6 +386,12 @@ export class Deck implements DjDeck {
   /** Called when every address of the song failed. */
   onFail: (() => void) | null = null;
 
+  /*
+   * <audio> → [key shift] → low / mid / high EQ → filter (low-pass, high-pass) → dry ──────────┐
+   *                                                    └→ echo, ping-pong, reverb, flanger,     ├→ gate → fader → crossfader → music bus
+   *                                                       phaser, crusher (each with its level) ┘
+   *                                                    └→ headphones (when the deck's CUE is on)
+   */
   constructor() {
     const ac = audioContext();
     this.el = new Audio();
@@ -221,6 +418,11 @@ export class Deck implements DjDeck {
     this.spectrum.fftSize = 1024;
     this.spectrum.smoothingTimeConstant = 0.3;
     this.specBuf = new Uint8Array(this.spectrum.frequencyBinCount);
+    // key shift: the sound goes round the shifter only while a shift is set
+    this.shifter = createPitchShifter(ac);
+    this.unshifted = ac.createGain();
+    this.shifted = ac.createGain();
+    this.shifted.gain.value = 0;
     // filter knob: a low-pass and a high-pass in a row, both wide open at 0
     this.lp = ac.createBiquadFilter();
     this.lp.type = 'lowpass';
@@ -230,12 +432,13 @@ export class Deck implements DjDeck {
     this.hp.type = 'highpass';
     this.hp.frequency.value = 10;
     this.hp.Q.value = 0.9;
-    // effects run beside the dry sound and are added back in before the channel fader
+    // effects run beside the dry sound and are added back in before the gate
     this.echo = ac.createDelay(2.5);
     this.echo.delayTime.value = 0.375;
     const echoFb = ac.createGain();
     echoFb.gain.value = 0.45;
     this.echo.connect(echoFb).connect(this.echo);
+    this.pingpong = createPingPong(ac);
     const reverb = ac.createConvolver();
     reverb.buffer = reverbImpulse(ac);
     const flanger = ac.createDelay(0.05);
@@ -249,13 +452,38 @@ export class Deck implements DjDeck {
     depth.gain.value = 0.0035;
     lfo.connect(depth).connect(flanger.delayTime);
     lfo.start();
-    this.wet = { echo: ac.createGain(), reverb: ac.createGain(), flanger: ac.createGain() };
-    for (const k of FX_KINDS) this.wet[k].gain.value = 0;
+    const phaser = createPhaser(ac);
+    const crusher = ac.createWaveShaper();
+    crusher.curve = crushCurve(4);
+    const crushIn = ac.createGain();
+    crushIn.gain.value = 1.6;
+    crushIn.connect(crusher);
+    this.wet = { echo: ac.createGain(), pingpong: ac.createGain(), reverb: ac.createGain(), flanger: ac.createGain(), phaser: ac.createGain(), crush: ac.createGain() };
+    for (const g of Object.values(this.wet)) g.gain.value = 0;
+    this.dry = ac.createGain();
+    this.gate = ac.createGain();
+    this.gateDepth = ac.createGain();
+    this.gateDepth.gain.value = 0;
+    this.gateDepth.connect(this.gate.gain);
+    this.pfl = ac.createGain();
+    this.pfl.gain.value = 0;
+
     this.source.connect(this.spectrum);
-    this.source.connect(low).connect(mid).connect(high).connect(this.lp).connect(this.hp).connect(this.fader).connect(this.xfade).connect(master!);
-    this.hp.connect(this.echo).connect(this.wet.echo).connect(this.fader);
-    this.hp.connect(reverb).connect(this.wet.reverb).connect(this.fader);
-    this.hp.connect(flanger).connect(this.wet.flanger).connect(this.fader);
+    this.source.connect(this.unshifted).connect(low);
+    this.source.connect(this.shifter.input);
+    this.shifter.output.connect(this.shifted).connect(low);
+    low.connect(mid).connect(high).connect(this.lp).connect(this.hp).connect(this.dry).connect(this.gate);
+    this.gate.connect(this.fader).connect(this.xfade).connect(musicBus!);
+    this.hp.connect(this.echo).connect(this.wet.echo).connect(this.gate);
+    this.hp.connect(this.pingpong.input);
+    this.pingpong.output.connect(this.wet.pingpong).connect(this.gate);
+    this.hp.connect(reverb).connect(this.wet.reverb).connect(this.gate);
+    this.hp.connect(flanger).connect(this.wet.flanger).connect(this.gate);
+    this.hp.connect(phaser.input);
+    phaser.output.connect(this.wet.phaser).connect(this.gate);
+    this.hp.connect(crushIn);
+    crusher.connect(this.wet.crush).connect(this.gate);
+    this.gate.connect(this.pfl).connect(cueInput());
     this.xfade.connect(this.analyser);
     this.el.addEventListener('error', () => void this.tryNext());
   }
@@ -314,8 +542,9 @@ export class Deck implements DjDeck {
   /** Pitch / tempo: 1 = normal. With key lock the voice keeps its pitch. */
   setRate(rate: number, keyLock: boolean): void {
     this.keyLock = keyLock;
+    this.rate = Math.max(0.5, Math.min(1.5, rate));
     this.el.preservesPitch = keyLock;
-    this.el.playbackRate = Math.max(0.5, Math.min(1.5, rate));
+    this.el.playbackRate = this.rate;
   }
   setFilter(v: number): void {
     const x = Math.max(-1, Math.min(1, v));
@@ -324,11 +553,49 @@ export class Deck implements DjDeck {
     this.lp.frequency.setTargetAtTime(x < 0 ? 22000 * Math.pow(180 / 22000, -x) : 22000, now, 0.02);
     this.hp.frequency.setTargetAtTime(x > 0 ? 10 * Math.pow(6000 / 10, x) : 10, now, 0.02);
   }
-  setFx(kind: FxKind, amount: number, beat: number): void {
+  setFx(amounts: FxAmounts, beat: number, nextBeat: number): void {
+    const ac = this.lp.context;
+    const now = ac.currentTime;
+    const a = (k: FxKind) => Math.max(0, Math.min(1, amounts[k] || 0));
+    const level: Record<Exclude<FxKind, 'gate'>, number> = { echo: 0.9, pingpong: 0.9, reverb: 1.4, flanger: 0.9, phaser: 1, crush: 0.9 };
+    for (const k of Object.keys(this.wet) as Exclude<FxKind, 'gate'>[]) this.wet[k].gain.setTargetAtTime(a(k) * level[k], now, 0.03);
+    this.dry.gain.setTargetAtTime(1 - 0.85 * a('crush'), now, 0.03);
+    const len = Math.min(2.4, Math.max(0.05, beat));
+    // a dotted eighth: the classic DJ echo; ping-pong bounces on the 8th notes
+    this.echo.delayTime.setTargetAtTime(Math.min(2.4, len * 0.75), now, 0.05);
+    this.pingpong.setTime(len * 0.5);
+    // gate: a square wave on the 8th notes, started on the next beat so it chops in time
+    const g = a('gate');
+    const key = g > 0 ? `${len.toFixed(4)}` : '';
+    if (key !== this.gateKey) {
+      this.gateKey = key;
+      this.gateOsc?.stop();
+      this.gateOsc?.disconnect();
+      this.gateOsc = null;
+      if (g > 0) {
+        const osc = (ac as AudioContext).createOscillator();
+        osc.type = 'square';
+        osc.frequency.value = 2 / len;
+        osc.connect(this.gateDepth);
+        osc.start(now + Math.max(0, Math.min(len, nextBeat)));
+        this.gateOsc = osc;
+      }
+    }
+    this.gate.gain.setTargetAtTime(1 - g / 2, now, 0.01);
+    this.gateDepth.gain.setTargetAtTime(g / 2, now, 0.01);
+  }
+  setKey(semitones: number): void {
+    const s = Math.max(-12, Math.min(12, semitones));
+    this.shifter.setSemitones(s);
     const now = this.lp.context.currentTime;
-    for (const k of FX_KINDS) this.wet[k].gain.setTargetAtTime(k === kind ? Math.max(0, Math.min(1, amount)) * (k === 'reverb' ? 1.4 : 0.9) : 0, now, 0.03);
-    // a dotted eighth: the classic DJ echo
-    this.echo.delayTime.setTargetAtTime(Math.min(2.4, Math.max(0.05, beat * 0.75)), now, 0.05);
+    this.shifted.gain.setTargetAtTime(s ? 1 : 0, now, 0.02);
+    this.unshifted.gain.setTargetAtTime(s ? 0 : 1, now, 0.02);
+  }
+  scratch(v: number | null): void {
+    scratchElement(this.el, v, this.rate, this.keyLock);
+  }
+  setPfl(on: boolean): void {
+    this.pfl.gain.value = on ? 1 : 0;
   }
   brake(): void {
     if (!this.playing) return;
@@ -383,7 +650,7 @@ const quiet = { low: 0, mid: 0, high: 0 };
 
 /** Volume for a deck outside Web Audio: the browser / YouTube cap it at 100 %. */
 function outsideVolume(fader: number, xfade: number): number {
-  return Math.max(0, Math.min(1, fader * xfade * masterLevel));
+  return Math.max(0, Math.min(1, fader * xfade * masterLevel * duck));
 }
 
 /**
@@ -434,14 +701,21 @@ export class PlainDeck implements DjDeck {
     this.el.currentTime = Math.max(0, d ? Math.min(d - 0.05, t) : t);
   }
   private keyLock = true;
+  private rate = 1;
   setRate(rate: number, keyLock: boolean): void {
     this.keyLock = keyLock;
+    this.rate = Math.max(0.5, Math.min(1.5, rate));
     this.el.preservesPitch = keyLock;
-    this.el.playbackRate = Math.max(0.5, Math.min(1.5, rate));
+    this.el.playbackRate = this.rate;
   }
   setEq(): void {}
   setFilter(): void {}
   setFx(): void {}
+  setKey(): void {}
+  setPfl(): void {}
+  scratch(v: number | null): void {
+    scratchElement(this.el, v, this.rate, this.keyLock);
+  }
   brake(): void {
     if (this.playing) brakeElement(this.el, this.keyLock, () => this.pause());
   }
@@ -592,6 +866,9 @@ export class YtDeck implements DjDeck {
   setEq(): void {}
   setFilter(): void {}
   setFx(): void {}
+  setKey(): void {}
+  setPfl(): void {}
+  scratch(): void {}
   brake(): void {
     this.pause();
   }
@@ -629,6 +906,8 @@ export interface Waveform {
   bpm?: number;
   /** Time of the first beat, seconds: beats fall at firstBeat + n·60/bpm. */
   firstBeat?: number;
+  /** The song's musical key, when it could be heard. */
+  key?: MusicalKey;
 }
 
 
@@ -735,7 +1014,8 @@ function analyse(buf: AudioBuffer): Waveform {
   norm(mid);
   norm(high);
   const beat = detectBeat(onset.subarray(0, envI), sr / envStep);
-  return { perSec: PER_SEC, low, mid, high, real: true, ...(beat ?? {}) };
+  const key = detectKey(chans[0], sr);
+  return { perSec: PER_SEC, low, mid, high, real: true, ...(beat ?? {}), ...(key && key.confidence > 0.02 ? { key } : {}) };
 }
 
 /** A stand-in waveform drawn from the song's name while the real one loads (or when it cannot be read). */

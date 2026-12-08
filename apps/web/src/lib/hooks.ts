@@ -291,3 +291,10 @@ export function writeLocal(key: string, value: unknown): void {
     /* storage full or blocked – the app keeps working in memory */
   }
 }
+
+/** False on the server and in the first browser render, true after: for browser-only checks that must not change the server's HTML. */
+export function useMounted(): boolean {
+  const [m, setM] = useState(false);
+  useEffect(() => setM(true), []);
+  return m;
+}
