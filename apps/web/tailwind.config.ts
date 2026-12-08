@@ -50,7 +50,8 @@ const config: Config = {
       animation: {
         'slide-up': 'slide-up 0.34s cubic-bezier(0.2,0.8,0.2,1)',
         'fade-in': 'fade-in 0.2s ease-out',
-        'fade-up': 'fade-up 0.32s cubic-bezier(0.2,0.8,0.2,1) both',
+        // backwards, not both: a transform left on the page after the animation would pin `position: fixed` boxes (the DJ page's floating YouTube video) to the page instead of the screen
+        'fade-up': 'fade-up 0.32s cubic-bezier(0.2,0.8,0.2,1) backwards',
         'pop-in': 'pop-in 0.22s cubic-bezier(0.2,0.8,0.2,1) both',
         eq: 'eq 0.9s ease-in-out infinite',
         shimmer: 'shimmer 1.6s linear infinite',

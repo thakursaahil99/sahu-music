@@ -241,7 +241,7 @@ export function DjLibrary({
   };
 
   return (
-    <section className="mt-6 rounded-3xl bg-white/[0.03] p-4 ring-1 ring-white/10" aria-label="Songs for the decks">
+    <section className="rounded-3xl bg-white/[0.03] p-3 ring-1 ring-white/10 sm:p-4 xl:mt-6" aria-label="Songs for the decks">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex min-w-0 items-center gap-2">
           {open && !found && (

@@ -28,6 +28,27 @@ export interface Catalogue {
 /** Same as the genre page's page size, so "Load more" continues where the built page ends. */
 export const ROW_SIZE = 20;
 
+/** How often the songs the site shows change (the site is rebuilt on this rhythm, see .github/workflows/refresh-songs.yml). */
+const ROTATE_MS = 3 * 24 * 60 * 60_000;
+
+/**
+ * A new order for a list every ROTATE_MS: each song moves down by a random 0…`spread` places
+ * (the same for every build within one period). The most played songs still lead, but a row
+ * does not show the very same songs build after build.
+ */
+export function freshOrder<T>(list: T[], salt: string, spread: number, now = Date.now()): T[] {
+  let h = 2166136261;
+  for (const ch of `${salt}:${Math.floor(now / ROTATE_MS)}`) h = Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0;
+  const rnd = () => {
+    h = (Math.imul(h, 1103515245) + 12345) >>> 0;
+    return (h >>> 8) / 16777216;
+  };
+  return list
+    .map((x, i) => ({ x, k: i + rnd() * spread }))
+    .sort((a, b) => a.k - b.k)
+    .map((e) => e.x);
+}
+
 /** A built category row shorter than this is topped up from the live site's last build. */
 const MIN_BUILT_ROW = 12;
 
@@ -77,7 +98,7 @@ async function build(): Promise<Catalogue | null> {
     patient: true,
   });
   const [hits, playlists, chart] = await Promise.all([
-    within(music.getHindiHits(20), 90_000),
+    within(music.getHindiHits(40), 90_000).then((l) => l && freshOrder(l, 'hits', 14).slice(0, 20)),
     within(music.getTrendingCollections({ limit: 12 }), 90_000),
     within(music.getTrending({ time: 'week', limit: ROW_SIZE, offset: 0 }), 90_000),
   ]);
@@ -91,7 +112,9 @@ async function build(): Promise<Catalogue | null> {
     await Promise.all(
       todo.slice(i, i + 4).map(async (c) => {
         const tracks = await within(music.getCategoryTracks(c.strategy, { limit: ROW_SIZE, offset: 0 }), 90_000);
-        if (tracks?.length) rows[c.slug] = tracks;
+        // charts and radio keep their own order; every other row shows other songs every few days
+        const keep = c.strategy.kind === 'youtube-chart' || c.strategy.kind === 'radio' || c.strategy.kind === 'trending';
+        if (tracks?.length) rows[c.slug] = keep ? tracks : freshOrder(tracks, c.slug, 30);
       }),
     );
   }
