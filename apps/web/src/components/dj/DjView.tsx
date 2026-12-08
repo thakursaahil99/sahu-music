@@ -1216,7 +1216,12 @@ function Library({ onLoad, loaded }: { onLoad: (side: Side, t: Track) => void; l
         if (!c) return;
         const seen = new Set<string>();
         const all = [...(c.hits ?? []), ...Object.values(c.rows ?? {}).flat()].filter((t) => djPlayable(t) && music.isTrackPlayable(t) && !seen.has(trackKey(t)) && !!seen.add(trackKey(t)));
-        setBuilt(all.slice(0, 120));
+        // every source takes turns, so full-mixer songs show up next to the YouTube ones
+        const byKind: Record<DeckKind, Track[]> = { audio: [], youtube: [], plain: [] };
+        for (const t of all) byKind[deckKindFor(t)].push(t);
+        const mixed: Track[] = [];
+        for (let i = 0; mixed.length < all.length; i++) for (const k of ['audio', 'youtube', 'plain'] as DeckKind[]) if (byKind[k][i]) mixed.push(byKind[k][i]);
+        setBuilt(mixed);
       })
       .catch(() => undefined);
   }, []);
@@ -1238,7 +1243,13 @@ function Library({ onLoad, loaded }: { onLoad: (side: Side, t: Track) => void; l
     };
   }, [q]);
 
-  const list = found ?? built;
+  const [only, setOnly] = useState<DeckKind | 'all'>('all');
+  const list = (found ?? built).filter((t) => only === 'all' || deckKindFor(t) === only).slice(0, 150);
+  const counts = useMemo(() => {
+    const c: Record<DeckKind | 'all', number> = { all: 0, audio: 0, youtube: 0, plain: 0 };
+    for (const t of found ?? built) (c.all++, c[deckKindFor(t)]++);
+    return c;
+  }, [found, built]);
   const onDeck = useMemo(() => new Set(loaded.filter(Boolean).map((t) => trackKey(t!))), [loaded]);
   return (
     <section className="mt-6 rounded-3xl bg-white/[0.03] p-4 ring-1 ring-white/10" aria-label="Songs for the decks">
@@ -1249,6 +1260,22 @@ function Library({ onLoad, loaded }: { onLoad: (side: Side, t: Track) => void; l
       <p className="mt-1 text-xs text-white/40">
         Any full song can go on either deck, and both decks can play at the same time. Songs marked MIXER get everything (EQ, filter, effects, auto BPM, real waveform); YouTube songs play in YouTube’s player on the deck with volume, crossfader, hot cues and loops.
       </p>
+      <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label="Show songs from">
+        {(
+          [
+            ['all', 'All'],
+            ['audio', 'Full mixer'],
+            ['youtube', 'YouTube'],
+            ['plain', 'Other'],
+          ] as [DeckKind | 'all', string][]
+        )
+          .filter(([k]) => k === 'all' || counts[k] > 0)
+          .map(([k, label]) => (
+            <button key={k} type="button" onClick={() => setOnly(k)} className={`chip ${only === k ? '!bg-pulse !text-white' : ''}`} aria-pressed={only === k}>
+              {label} <span className="ml-1 opacity-60">{counts[k]}</span>
+            </button>
+          ))}
+      </div>
       <ul className="mt-3 divide-y divide-white/[0.06]">
         {busy && <li className="py-6 text-center text-sm text-white/50">Searching…</li>}
         {!busy && list.length === 0 && <li className="py-6 text-center text-sm text-white/50">{found ? 'No songs found that can be mixed.' : 'Loading songs…'}</li>}
