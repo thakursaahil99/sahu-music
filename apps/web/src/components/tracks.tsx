@@ -242,19 +242,21 @@ export function TrackRow({
         </span>
       </button>
       <div className="min-w-0 flex-1">
-        <span className="flex min-w-0 items-center gap-2">
-          <button type="button" onClick={play} className={`block min-w-0 truncate text-left text-sm font-semibold ${active ? 'text-dyn' : 'text-white'}`}>
-            {track.title}
-          </button>
+        {/* the title gets the whole first line (on a phone a badge next to it left only "Ter…");
+            the badge sits on the second line, before the artist */}
+        <button type="button" onClick={play} className={`block w-full min-w-0 truncate text-left text-sm font-semibold ${active ? 'text-dyn' : 'text-white'}`}>
+          {track.title}
+        </button>
+        <span className="mt-0.5 flex min-w-0 items-center gap-1.5">
           <SourceBadge track={track} />
+          {track.artistId ? (
+            <Link href={`/artist?p=${track.provider}&id=${track.artistId}`} className="block min-w-0 truncate text-xs text-white/55 hover:text-white">
+              {track.artist}
+            </Link>
+          ) : (
+            <span className="block min-w-0 truncate text-xs text-white/55">{track.artist}</span>
+          )}
         </span>
-        {track.artistId ? (
-          <Link href={`/artist?p=${track.provider}&id=${track.artistId}`} className="block truncate text-xs text-white/55 hover:text-white">
-            {track.artist}
-          </Link>
-        ) : (
-          <p className="truncate text-xs text-white/55">{track.artist}</p>
-        )}
       </div>
       {/* no album/genre column in compact lists (the queue panel) so the title keeps its room */}
       {showIndex && (track.album || track.genre) && (

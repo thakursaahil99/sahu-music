@@ -379,19 +379,21 @@ export function FullPlayer() {
             </div>
             <FavoriteButton track={current} size={26} />
           </div>
-          {!current.video && (
-            <div className="mt-4 w-full max-w-xl">
-              <EcgLine playing={isPlaying} height={44} />
-            </div>
-          )}
-          <div className="mt-3 w-full max-w-xl">
+          {/* seek line and play/pause/next first: on a phone they are on the first screen,
+              the heartbeat line and the jog disk follow below them */}
+          <div className="mt-4 w-full max-w-xl">
             <WaveSeek variant="deck" />
           </div>
           <div className="mt-4 w-full max-w-xl">
-            <JogDisk />
-          </div>
-          <div className="mt-4 w-full max-w-xl">
             <Transport big />
+          </div>
+          {!current.video && (
+            <div className="mt-5 w-full max-w-xl">
+              <EcgLine playing={isPlaying} height={44} />
+            </div>
+          )}
+          <div className="mt-4 w-full max-w-xl">
+            <JogDisk />
           </div>
           {error && (
             <p className="mt-3 text-center text-sm text-red-400" role="alert">
