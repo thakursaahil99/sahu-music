@@ -339,8 +339,6 @@ class PlayerScreen extends ConsumerWidget {
               const Center(child: Text('● LIVE', style: TextStyle(color: Brand.red, fontWeight: FontWeight.w900, letterSpacing: 2))),
             ] else ...[
               const _SeekBar(),
-              const SizedBox(height: 14),
-              const _PlayerJog(),
             ],
             const SizedBox(height: 10),
             Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
@@ -367,6 +365,8 @@ class PlayerScreen extends ConsumerWidget {
                 onPressed: handler.cycleRepeat,
               ),
             ]),
+            // the jog disk below play/pause: the buttons stay on the first screen of a phone
+            if (!track.live) ...[const SizedBox(height: 14), const _PlayerJog()],
             const SizedBox(height: 8),
             Center(child: Text('Streaming from ${track.provider} · permission confirmed by provider', style: const TextStyle(color: Brand.muted, fontSize: 11))),
             const SizedBox(height: 6),

@@ -17,6 +17,7 @@ import '../widgets.dart';
 import 'detail_screens.dart';
 import 'mixes_screen.dart';
 import 'onboarding_auth.dart';
+import 'singers.dart';
 
 // ── Shell: bottom navigation + mini player ──────────────────────────
 class HomeShell extends ConsumerStatefulWidget {
@@ -204,6 +205,7 @@ class CategoryGrid extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         const LanguageTiles(),
+        const SingersRow(),
         const Label('Mood'),
         CategoryChips([...categoriesIn(CategoryGroup.chart), ...categoriesIn(CategoryGroup.mood)]),
         const Label('Har daur ke gaane'),
@@ -264,6 +266,7 @@ class HomeScreen extends ConsumerWidget {
           const Label('Har daur ke gaane'),
           CategoryChips(categoriesIn(CategoryGroup.era).toList()),
           const MixesRow(),
+          const SingersRow(),
           if (recent.isNotEmpty) ...[const SectionHeader('Recently played'), HorizontalTracks(recent)],
           if (cat.chart.isNotEmpty) ...[
             SectionHeader('Trending in India', onSeeAll: () => openCategory(context, categoryBySlug('bollywood-top')!)),
