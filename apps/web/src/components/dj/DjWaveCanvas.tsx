@@ -6,6 +6,15 @@ import type { Waveform } from '@/lib/dj';
 const RED = '#ff2d2d';
 const PINK = '#ff9a9a';
 const WHITE = '#ffffff';
+/** Hot cue colours, pad 1–8 (the same on the pads and on the waveforms). */
+export const CUE_COLORS = ['#ff2d2d', '#ff9f1c', '#ffd166', '#06d6a0', '#118ab2', '#8e7dff', '#ff5fa2', '#ffffff'];
+
+export interface Marks {
+  /** beat grid: beats at first + n·60/bpm (song time) */
+  beat?: { bpm: number; first: number } | null;
+  loop?: { start: number; end: number } | null;
+  hotCues?: (number | null)[];
+}
 
 /** A canvas sized to its box (sharp on high-DPI screens) that is redrawn on every render. */
 function useCanvas(draw: (ctx: CanvasRenderingContext2D, w: number, h: number) => void) {
@@ -52,17 +61,34 @@ function column(ctx: CanvasRenderingContext2D, x: number, w: number, cy: number,
 }
 
 /** The zoomed deck view: the song scrolls past a fixed playhead in the middle. */
-export function ScrollingWave({ wave, position, windowS = 8, color = RED }: { wave: Waveform | null; position: number; windowS?: number; color?: string }) {
+export function ScrollingWave({ wave, position, windowS = 8, color = RED, marks }: { wave: Waveform | null; position: number; windowS?: number; color?: string; marks?: Marks }) {
   const ref = useCanvas((ctx, w, h) => {
     ctx.clearRect(0, 0, w, h);
     const cy = h / 2;
     const pps = w / windowS;
-    // a tick every second, a bigger one every 4
-    const first = Math.ceil(position - windowS / 2);
-    for (let s = first; s < position + windowS / 2; s++) {
-      const x = Math.round(w / 2 + (s - position) * pps);
-      ctx.fillStyle = s % 4 === 0 ? 'rgba(255,255,255,0.22)' : 'rgba(255,255,255,0.08)';
-      ctx.fillRect(x, s % 4 === 0 ? 0 : h * 0.2, 1, s % 4 === 0 ? h : h * 0.6);
+    const xOf = (t: number) => Math.round(w / 2 + (t - position) * pps);
+    const loop = marks?.loop;
+    if (loop) {
+      ctx.fillStyle = 'rgba(255,209,102,0.16)';
+      ctx.fillRect(xOf(loop.start), 0, Math.max(1, xOf(loop.end) - xOf(loop.start)), h);
+    }
+    const beat = marks?.beat;
+    if (beat && beat.bpm > 0) {
+      // the beat grid: a line on every beat, a bright one on every bar (4 beats)
+      const p = 60 / beat.bpm;
+      const n0 = Math.ceil((position - windowS / 2 - beat.first) / p);
+      for (let n = n0; beat.first + n * p < position + windowS / 2; n++) {
+        const bar = ((n % 4) + 4) % 4 === 0;
+        ctx.fillStyle = bar ? 'rgba(255,255,255,0.32)' : 'rgba(255,255,255,0.1)';
+        ctx.fillRect(xOf(beat.first + n * p), bar ? 0 : h * 0.15, bar ? 2 : 1, bar ? h : h * 0.7);
+      }
+    } else {
+      // no tempo known: a tick every second, a bigger one every 4
+      const first = Math.ceil(position - windowS / 2);
+      for (let s = first; s < position + windowS / 2; s++) {
+        ctx.fillStyle = s % 4 === 0 ? 'rgba(255,255,255,0.22)' : 'rgba(255,255,255,0.08)';
+        ctx.fillRect(xOf(s), s % 4 === 0 ? 0 : h * 0.2, 1, s % 4 === 0 ? h : h * 0.6);
+      }
     }
     if (wave) {
       const bw = 2;
@@ -75,6 +101,21 @@ export function ScrollingWave({ wave, position, windowS = 8, color = RED }: { wa
         column(ctx, x, bw, cy, wave, i);
       }
       ctx.globalAlpha = 1;
+    }
+    marks?.hotCues?.forEach((c, i) => {
+      if (c == null || Math.abs(c - position) > windowS / 2) return;
+      const x = xOf(c);
+      ctx.fillStyle = CUE_COLORS[i];
+      ctx.fillRect(x - 1, 0, 2, h);
+      ctx.fillRect(x, 0, 13, 13);
+      ctx.fillStyle = '#000';
+      ctx.font = 'bold 10px system-ui, sans-serif';
+      ctx.fillText(String(i + 1), x + 3.5, 10.5);
+    });
+    if (loop) {
+      ctx.fillStyle = '#ffd166';
+      ctx.fillRect(xOf(loop.start) - 1, 0, 2, h);
+      ctx.fillRect(xOf(loop.end) - 1, 0, 2, h);
     }
     ctx.fillStyle = WHITE;
     ctx.fillRect(Math.round(w / 2) - 1, 0, 2, h);
@@ -101,6 +142,7 @@ export function OverviewWave({
   cue,
   onSeek,
   label,
+  marks,
 }: {
   wave: Waveform | null;
   position: number;
@@ -108,6 +150,7 @@ export function OverviewWave({
   cue: number;
   onSeek: (t: number) => void;
   label: string;
+  marks?: Marks;
 }) {
   const ref = useCanvas((ctx, w, h) => {
     ctx.clearRect(0, 0, w, h);
@@ -121,10 +164,21 @@ export function OverviewWave({
       column(ctx, x, 1, cy, wave, i);
     }
     ctx.globalAlpha = 1;
+    const xOf = (t: number) => Math.round((t / duration) * w);
+    if (marks?.loop) {
+      ctx.fillStyle = 'rgba(255,209,102,0.35)';
+      ctx.fillRect(xOf(marks.loop.start), 0, Math.max(2, xOf(marks.loop.end) - xOf(marks.loop.start)), h);
+    }
     if (cue > 0) {
       ctx.fillStyle = '#ffd166';
-      ctx.fillRect(Math.round((cue / duration) * w), 0, 2, h);
+      ctx.fillRect(xOf(cue), 0, 2, h);
     }
+    marks?.hotCues?.forEach((c, i) => {
+      if (c == null) return;
+      ctx.fillStyle = CUE_COLORS[i];
+      ctx.fillRect(xOf(c), 0, 2, h);
+      ctx.fillRect(xOf(c), 0, 5, 5);
+    });
     ctx.fillStyle = WHITE;
     ctx.fillRect(Math.min(w - 2, Math.round(played)), 0, 2, h);
   });

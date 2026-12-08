@@ -1,6 +1,7 @@
 import { AudiusProvider } from '@sahu/api';
 import type { Track } from '@sahu/models';
 import { env } from './config';
+import { detectBeat, ENV_RATE } from './beat';
 import { loadApi as loadYouTubeApi, type YTPlayer } from './engines';
 
 const audius = new AudiusProvider({ appName: env.audiusAppName });
@@ -61,15 +62,65 @@ export function setMasterVolume(v: number): void {
   master!.gain.value = masterLevel;
 }
 
-/** Equal-power crossfader: position 0 = only A, 1 = only B, 0.5 = both at full. */
-export function crossfadeGains(pos: number): [number, number] {
+/** Where the sampler pads play: straight into the master (so the master volume applies). */
+export function masterInput(): AudioNode {
+  audioContext();
+  return master!;
+}
+
+export type XfadeCurve = 'smooth' | 'cut';
+
+/**
+ * Crossfader: position 0 = only A, 1 = only B.
+ *  smooth: equal power, both at full in the middle (blends)
+ *  cut:    both at full almost all the way, the far deck drops out in the last few % (scratch DJs)
+ */
+export function crossfadeGains(pos: number, curve: XfadeCurve = 'smooth'): [number, number] {
   const p = Math.max(0, Math.min(1, pos));
+  if (curve === 'cut') {
+    const edge = 0.06;
+    return [Math.min(1, (1 - p) / edge), Math.min(1, p / edge)];
+  }
   const a = Math.min(1, Math.cos((p * Math.PI) / 2) * Math.SQRT2);
   const b = Math.min(1, Math.sin((p * Math.PI) / 2) * Math.SQRT2);
   return [a, b];
 }
 
 export type EqBand = 'low' | 'mid' | 'high';
+export type FxKind = 'echo' | 'reverb' | 'flanger';
+export const FX_KINDS: FxKind[] = ['echo', 'reverb', 'flanger'];
+
+/** Slows a playing <audio> down to a stop like a turntable losing power, then pauses it. */
+function brakeElement(el: HTMLAudioElement, keyLock: boolean, done: () => void, ms = 1100): void {
+  const start = el.playbackRate;
+  el.preservesPitch = false;
+  const t0 = performance.now();
+  const step = () => {
+    const k = (performance.now() - t0) / ms;
+    if (k >= 1 || el.paused) {
+      done();
+      el.playbackRate = start;
+      el.preservesPitch = keyLock;
+      return;
+    }
+    el.playbackRate = Math.max(0.0625, start * (1 - k) * (1 - k * 0.3));
+    requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+
+/** A short hall made of decaying noise, shared by every deck's reverb. */
+let impulse: AudioBuffer | null = null;
+function reverbImpulse(ac: AudioContext): AudioBuffer {
+  if (impulse && impulse.sampleRate === ac.sampleRate) return impulse;
+  const len = Math.floor(ac.sampleRate * 2.6);
+  impulse = ac.createBuffer(2, len, ac.sampleRate);
+  for (let c = 0; c < 2; c++) {
+    const d = impulse.getChannelData(c);
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3.2);
+  }
+  return impulse;
+}
 
 /** True when the page may read this song's audio (CORS): full EQ, meters and a real waveform. */
 export function djMixable(t: Track): boolean {
@@ -106,6 +157,12 @@ export interface DjDeck {
   setEq(band: EqBand, db: number): void;
   setVolume(v: number): void;
   setCrossfade(g: number): void;
+  /** Filter knob: −1 = low-pass (muffled), 0 = off, +1 = high-pass (thin). Web Audio decks only. */
+  setFilter(v: number): void;
+  /** One effect at a time, `amount` 0–1 wet; `beat` = seconds per beat (the echo follows the tempo). Web Audio decks only. */
+  setFx(kind: FxKind, amount: number, beat: number): void;
+  /** Turntable stop. YouTube just pauses. */
+  brake(): void;
   bands(): { low: number; mid: number; high: number };
   level(): number;
 }
@@ -125,6 +182,11 @@ export class Deck implements DjDeck {
   private readonly meterBuf: Float32Array<ArrayBuffer>;
   private readonly spectrum: AnalyserNode;
   private readonly specBuf: Uint8Array<ArrayBuffer>;
+  private readonly lp: BiquadFilterNode;
+  private readonly hp: BiquadFilterNode;
+  private readonly echo: DelayNode;
+  private readonly wet: Record<FxKind, GainNode>;
+  private keyLock = true;
   track: Track | null = null;
   cue = 0;
   /** The other addresses of this song still to try when one fails. */
@@ -159,8 +221,41 @@ export class Deck implements DjDeck {
     this.spectrum.fftSize = 1024;
     this.spectrum.smoothingTimeConstant = 0.3;
     this.specBuf = new Uint8Array(this.spectrum.frequencyBinCount);
+    // filter knob: a low-pass and a high-pass in a row, both wide open at 0
+    this.lp = ac.createBiquadFilter();
+    this.lp.type = 'lowpass';
+    this.lp.frequency.value = 22000;
+    this.lp.Q.value = 0.9;
+    this.hp = ac.createBiquadFilter();
+    this.hp.type = 'highpass';
+    this.hp.frequency.value = 10;
+    this.hp.Q.value = 0.9;
+    // effects run beside the dry sound and are added back in before the channel fader
+    this.echo = ac.createDelay(2.5);
+    this.echo.delayTime.value = 0.375;
+    const echoFb = ac.createGain();
+    echoFb.gain.value = 0.45;
+    this.echo.connect(echoFb).connect(this.echo);
+    const reverb = ac.createConvolver();
+    reverb.buffer = reverbImpulse(ac);
+    const flanger = ac.createDelay(0.05);
+    flanger.delayTime.value = 0.005;
+    const flFb = ac.createGain();
+    flFb.gain.value = 0.55;
+    flanger.connect(flFb).connect(flanger);
+    const lfo = ac.createOscillator();
+    lfo.frequency.value = 0.25;
+    const depth = ac.createGain();
+    depth.gain.value = 0.0035;
+    lfo.connect(depth).connect(flanger.delayTime);
+    lfo.start();
+    this.wet = { echo: ac.createGain(), reverb: ac.createGain(), flanger: ac.createGain() };
+    for (const k of FX_KINDS) this.wet[k].gain.value = 0;
     this.source.connect(this.spectrum);
-    this.source.connect(low).connect(mid).connect(high).connect(this.fader).connect(this.xfade).connect(master!);
+    this.source.connect(low).connect(mid).connect(high).connect(this.lp).connect(this.hp).connect(this.fader).connect(this.xfade).connect(master!);
+    this.hp.connect(this.echo).connect(this.wet.echo).connect(this.fader);
+    this.hp.connect(reverb).connect(this.wet.reverb).connect(this.fader);
+    this.hp.connect(flanger).connect(this.wet.flanger).connect(this.fader);
     this.xfade.connect(this.analyser);
     this.el.addEventListener('error', () => void this.tryNext());
   }
@@ -218,8 +313,26 @@ export class Deck implements DjDeck {
   }
   /** Pitch / tempo: 1 = normal. With key lock the voice keeps its pitch. */
   setRate(rate: number, keyLock: boolean): void {
+    this.keyLock = keyLock;
     this.el.preservesPitch = keyLock;
     this.el.playbackRate = Math.max(0.5, Math.min(1.5, rate));
+  }
+  setFilter(v: number): void {
+    const x = Math.max(-1, Math.min(1, v));
+    const now = this.lp.context.currentTime;
+    // exponential sweeps sound even to the ear: 22 kHz → 180 Hz, 10 Hz → 6 kHz
+    this.lp.frequency.setTargetAtTime(x < 0 ? 22000 * Math.pow(180 / 22000, -x) : 22000, now, 0.02);
+    this.hp.frequency.setTargetAtTime(x > 0 ? 10 * Math.pow(6000 / 10, x) : 10, now, 0.02);
+  }
+  setFx(kind: FxKind, amount: number, beat: number): void {
+    const now = this.lp.context.currentTime;
+    for (const k of FX_KINDS) this.wet[k].gain.setTargetAtTime(k === kind ? Math.max(0, Math.min(1, amount)) * (k === 'reverb' ? 1.4 : 0.9) : 0, now, 0.03);
+    // a dotted eighth: the classic DJ echo
+    this.echo.delayTime.setTargetAtTime(Math.min(2.4, Math.max(0.05, beat * 0.75)), now, 0.05);
+  }
+  brake(): void {
+    if (!this.playing) return;
+    brakeElement(this.el, this.keyLock, () => this.pause());
   }
   /** −26 dB on a band "kills" it. */
   setEq(band: EqBand, db: number): void {
@@ -245,6 +358,16 @@ export class Deck implements DjDeck {
     }
     const curve = (x: number) => Math.min(1, Math.pow(x, 1.6) * 1.9);
     return { low: curve(l / Math.max(1, nl)), mid: curve(m / Math.max(1, nm)), high: curve(h / Math.max(1, nh)) };
+  }
+
+  private readonly rawBuf = new Float32Array(1024);
+  /** Loudness of the song itself right now (before EQ and faders), bass counted double: for live tempo detection. */
+  energy(): number {
+    this.spectrum.getFloatTimeDomainData(this.rawBuf);
+    let sum = 0;
+    for (let i = 0; i < this.rawBuf.length; i++) sum += this.rawBuf[i] * this.rawBuf[i];
+    const low = this.bands().low;
+    return sum / this.rawBuf.length + 0.05 * low * low;
   }
 
   /** Loudness after the deck's fader and EQ, 0–1, for the level meter. */
@@ -310,11 +433,18 @@ export class PlainDeck implements DjDeck {
     const d = this.duration;
     this.el.currentTime = Math.max(0, d ? Math.min(d - 0.05, t) : t);
   }
+  private keyLock = true;
   setRate(rate: number, keyLock: boolean): void {
+    this.keyLock = keyLock;
     this.el.preservesPitch = keyLock;
     this.el.playbackRate = Math.max(0.5, Math.min(1.5, rate));
   }
   setEq(): void {}
+  setFilter(): void {}
+  setFx(): void {}
+  brake(): void {
+    if (this.playing) brakeElement(this.el, this.keyLock, () => this.pause());
+  }
   setVolume(v: number): void {
     this.fader = Math.max(0, Math.min(1, v));
     this.applyVolume();
@@ -460,6 +590,11 @@ export class YtDeck implements DjDeck {
   }
   setRate(): void {}
   setEq(): void {}
+  setFilter(): void {}
+  setFx(): void {}
+  brake(): void {
+    this.pause();
+  }
   setVolume(v: number): void {
     this.fader = Math.max(0, Math.min(1, v));
     this.applyVolume();
@@ -490,7 +625,12 @@ export interface Waveform {
   high: Float32Array;
   /** true = measured from the audio, false = drawn from the song's name (the audio could not be read) */
   real: boolean;
+  /** Tempo found in the audio (beats per minute at normal speed), when it could be found. */
+  bpm?: number;
+  /** Time of the first beat, seconds: beats fall at firstBeat + n·60/bpm. */
+  firstBeat?: number;
 }
+
 
 const WAVE_RATE = 8000;
 const PER_SEC = 40;
@@ -548,6 +688,13 @@ function analyse(buf: AudioBuffer): Waveform {
   const aHigh = 1 - Math.exp((-2 * Math.PI * 2000) / sr);
   let lpLow = 0;
   let lpHigh = 0;
+  // onset envelope for the tempo: log energy (bass counted double) per frame, rises only
+  const envStep = Math.max(1, Math.floor(sr / ENV_RATE));
+  const onset = new Float32Array(Math.ceil(n / envStep));
+  let envAcc = 0;
+  let envN = 0;
+  let envPrev = 0;
+  let envI = 0;
   for (let c = 0; c < cols; c++) {
     let sl = 0;
     let sm = 0;
@@ -565,6 +712,14 @@ function analyse(buf: AudioBuffer): Waveform {
       sl += b * b;
       sm += m * m;
       sh += h * h;
+      envAcc += x * x + 2 * b * b;
+      if (++envN === envStep) {
+        const e = Math.log(1 + 1000 * (envAcc / envStep));
+        onset[envI++] = Math.max(0, e - envPrev);
+        envPrev = e;
+        envAcc = 0;
+        envN = 0;
+      }
     }
     const k = Math.max(1, end - c * step);
     low[c] = Math.sqrt(sl / k);
@@ -579,7 +734,8 @@ function analyse(buf: AudioBuffer): Waveform {
   norm(low);
   norm(mid);
   norm(high);
-  return { perSec: PER_SEC, low, mid, high, real: true };
+  const beat = detectBeat(onset.subarray(0, envI), sr / envStep);
+  return { perSec: PER_SEC, low, mid, high, real: true, ...(beat ?? {}) };
 }
 
 /** A stand-in waveform drawn from the song's name while the real one loads (or when it cannot be read). */
