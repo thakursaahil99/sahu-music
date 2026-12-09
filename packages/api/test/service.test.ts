@@ -220,3 +220,29 @@ describe('demo audio', () => {
     expect(tracks.every((t) => t.title.startsWith('Demo Tone') && t.rights.license?.includes('CC0'))).toBe(true);
   });
 });
+
+describe('typed searches and the YouTube quota', () => {
+  const ytCalls = (f: ReturnType<typeof vi.fn>) => f.mock.calls.filter(([u]) => String(u).includes('googleapis.com/youtube/v3/search')).length;
+  const stub = () => {
+    const f = vi.fn(async (url: string) =>
+      String(url).includes('googleapis.com') ? new Response(JSON.stringify({ items: [] }), { status: 200 }) : respond([]),
+    );
+    vi.stubGlobal('fetch', f);
+    return f;
+  };
+
+  it('asks YouTube only once the typing has paused, and never for 1-2 letters', async () => {
+    const f = stub();
+    const music = createMusicService({ youtubeApiKey: 'test-key-0123456789abcdef' });
+    // "ar": too short; "arij": replaced by the next letter before the pause
+    await music.searchTracks('ar', {}, { userSearch: true, signal: new AbortController().signal });
+    const typing = new AbortController();
+    const early = music.searchTracks('arij', {}, { userSearch: true, signal: typing.signal });
+    setTimeout(() => typing.abort(), 100);
+    await early;
+    expect(ytCalls(f)).toBe(0);
+    // "arijit singh": the typing pauses, one search
+    await music.searchTracks('arijit singh', {}, { userSearch: true, signal: new AbortController().signal });
+    expect(ytCalls(f)).toBe(1);
+  });
+});

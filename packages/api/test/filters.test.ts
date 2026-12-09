@@ -34,6 +34,9 @@ describe('languages', () => {
     expect(otherLanguage(t('Pawan Singh New Song'))).toMatch(/pawan singh/);
     expect(otherLanguage(t('भोजपुरी गाना'))).not.toBeNull();
     expect(otherLanguage(t('New Punjabi Song 2026'))).toMatch(/punjabi/);
+    // Raju Punjabi is a Haryanvi singer: his name alone does not make a song Punjabi
+    expect(otherLanguage(t('Desi Desi Na Bolya Kar | Raju Punjabi | Haryanvi Song'))).toBeNull();
+    expect(otherLanguage(t('Raju Punjabi new Punjabi song'))).toMatch(/punjabi/);
     expect(otherLanguage(t('Arabic Kuthu', { language: 'ta' }))).toBe('language:ta');
     expect(otherLanguage(t('Naatu Naatu (తెలుగు)'))).toBe('script');
     expect(otherLanguage(t('Zingaat | Marathi'))).toMatch(/marathi/);

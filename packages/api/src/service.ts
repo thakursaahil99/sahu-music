@@ -47,6 +47,8 @@ interface FanOutOpts<T> {
 }
 
 /** How long a cancellable search waits before asking a slow provider (one with `answerWithinMs`). */
+/** How long the typing must pause before a search that costs YouTube quota is sent. */
+const QUOTA_SEARCH_DELAY_MS = 900;
 const SLOW_PROVIDER_DELAY_MS = 450;
 /** How many already-seen tracks are kept for instant search matches. */
 const SEEN_MAX = 800;
@@ -283,8 +285,16 @@ export class MusicService {
     const pick = (p: MusicProvider) => (opts.userSearch || !p.onDemandSearch) && !exclude?.includes(p.id);
     const rank = (found: Track[]) => rankSearch(query, this.playable(found));
     const { onPartial, signal } = opts;
+    // A search with a daily quota (YouTube: 100 units, about 100 searches a day for the whole site)
+    // waits until the typing has paused and is asked only for 3+ letters: "ar", "arij", "arijit s"
+    // no longer each cost a search. A newer keystroke aborts the wait. The free sources answer at once.
+    const quotaSearch = (p: MusicProvider): Promise<Track[]> => {
+      if (normalizeText(query).length < 3) return Promise.resolve([]);
+      if (!signal || (page?.offset ?? 0) > 0) return p.searchTracks(query, page);
+      return sleep(QUOTA_SEARCH_DELAY_MS).then(() => (signal.aborted ? [] : p.searchTracks(query, page)));
+    };
     return rank(
-      await this.fanOut((p) => p.searchTracks(query, page), {
+      await this.fanOut((p) => (p.onDemandSearch ? quotaSearch(p) : p.searchTracks(query, page)), {
         pick,
         signal,
         onPartial: onPartial && ((found) => onPartial(rank(found))),

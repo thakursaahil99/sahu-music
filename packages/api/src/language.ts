@@ -42,6 +42,9 @@ const OTHER_LANGUAGE_ARTISTS = [
   'r nait', 'gippy grewal', 'sharry maan', 'jordan sandhu',
 ];
 
+/** Haryanvi singers whose name holds a language word ("Raju Punjabi" sings Haryanvi): the name alone does not mark a song. */
+const NAMES_WITH_LANGUAGE_WORDS = ['raju punjabi'];
+
 const words = (s: string): string => ` ${s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `;
 const WORD_RE = new RegExp(` (${OTHER_LANGUAGE_WORDS.join('|')}) `);
 
@@ -51,7 +54,7 @@ export function otherLanguage(t: Pick<Track, 'title' | 'artist' | 'album' | 'tag
   if (code && !ALLOWED_CODES.has(code)) return `language:${code}`;
   if (OTHER_SCRIPT.test(t.title)) return 'script';
   const raw = `${t.title} ${t.artist} ${t.album ?? ''} ${t.tags ?? ''} ${t.genre ?? ''}`;
-  const text = words(raw);
+  const text = NAMES_WITH_LANGUAGE_WORDS.reduce((x, n) => x.replaceAll(` ${n} `, ' '), words(raw));
   const named = WORD_RE.exec(text);
   if (named) return `named:${named[1]}`;
   if (OTHER_LANGUAGE_DEVANAGARI.some((w) => raw.includes(w))) return 'named';
