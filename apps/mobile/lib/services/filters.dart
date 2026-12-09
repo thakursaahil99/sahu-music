@@ -37,11 +37,14 @@ String _words(String s) => ' ${s.toLowerCase().replaceAll(RegExp(r'[^\p{L}\p{N}]
 final _languageRe = RegExp(' (${_otherLanguageWords.join('|')}) ');
 final _originalRe = RegExp(' (${_notOriginal.join('|')}) ');
 
+const _namesWithLanguageWords = ['raju punjabi'];
+
 /// True when the song is in English, Hindi, Haryanvi or Pahadi.
 bool isAllowedLanguage(Track t) {
   if (_otherScript.hasMatch(t.title)) return false;
   final raw = '${t.title} ${t.artist} ${t.tags ?? ''} ${t.genre ?? ''}';
-  final text = _words(raw);
+  // "Raju Punjabi" sings Haryanvi: his name alone does not make a song Punjabi
+  final text = _namesWithLanguageWords.fold(_words(raw), (x, n) => x.replaceAll(' $n ', ' '));
   if (_languageRe.hasMatch(text)) return false;
   if (_otherLanguageDevanagari.any(raw.contains)) return false;
   return !_otherLanguageArtists.any((a) => text.contains(' $a '));

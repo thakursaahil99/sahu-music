@@ -495,7 +495,8 @@ class MusicService {
       rankSearch(
           q,
           _filter(await _fan((p) => p.searchTracks(q, limit: limit, offset: offset),
-              pick: (p) => (userSearch || p is! YoutubeProvider) && !exclude.contains(p.id))));
+              // YouTube: only for 3+ letters ("ar" would spend a 100-unit search for nothing)
+              pick: (p) => ((userSearch && q.trim().length >= 3) || p is! YoutubeProvider) && !exclude.contains(p.id))));
 
   bool get youtubeActive => _active.any((p) => p is YoutubeProvider && p.configured);
 

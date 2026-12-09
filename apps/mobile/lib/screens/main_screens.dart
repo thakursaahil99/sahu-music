@@ -454,7 +454,9 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   void _onChanged(String raw) {
     _debounce?.cancel();
     _showLocal(raw); // instant: the website's songs on the phone, no network
-    _debounce = Timer(const Duration(milliseconds: 450), () => _search(raw));
+    // the network search (YouTube's daily quota: 100 units a search) waits for the typing to pause;
+    // the songs already on the phone show at once above
+    _debounce = Timer(const Duration(milliseconds: 900), () => _search(raw));
   }
 
   /// Songs from the catalogue on the phone whose name or singer has the words typed, at once.
