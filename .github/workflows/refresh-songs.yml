@@ -1,0 +1,45 @@
+# Rebuilds the site every 3 days so the songs on every page change (freshOrder in
+# apps/web/src/lib/catalogue-build.ts gives rows a new order every 3-day period, and the build
+# fetches new YouTube songs: its 20-hour search cache has expired by then).
+#
+# It runs daily at 08:30 UTC (14:00 IST, after YouTube's daily quota resets at midnight Pacific)
+# and rebuilds only on the first day of a new 3-day period, so the rebuild lines up with
+# freshOrder (a plain "*/3" in cron would restart at every month's 1st). An empty commit on main
+# makes Vercel build and deploy again. "Run workflow" on GitHub's Actions tab rebuilds at once.
+name: Refresh songs
+
+on:
+  schedule:
+    - cron: '30 8 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: refresh-songs
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Is today a new 3-day period?
+        id: period
+        run: |
+          day=$(( $(date -u +%s) / 86400 ))
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] || [ $(( day % 3 )) -eq 0 ]; then
+            echo "go=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "go=false" >> "$GITHUB_OUTPUT"
+            echo "Not a new 3-day period today (day $day); nothing to do."
+          fi
+      - uses: actions/checkout@v4
+        if: steps.period.outputs.go == 'true'
+      - name: Empty commit to trigger a new Vercel build
+        if: steps.period.outputs.go == 'true'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit --allow-empty -m "Refresh songs (scheduled rebuild every 3 days)"
+          git push
