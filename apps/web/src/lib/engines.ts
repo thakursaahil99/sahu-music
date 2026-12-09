@@ -185,7 +185,7 @@ export interface YTPlayer {
   setPlaybackRate?(r: number): void;
   unMute?(): void;
   loadVideoById(id: string): void;
-  cueVideoById(id: string): void;
+  cueVideoById(id: string | { videoId: string; startSeconds?: number }): void;
   playVideo(): void;
   pauseVideo(): void;
   stopVideo(): void;
@@ -233,6 +233,33 @@ export function loadApi(): Promise<YTNamespace> {
 
 const S = { UNSTARTED: -1, ENDED: 0, PLAYING: 1, PAUSED: 2, BUFFERING: 3, CUED: 5 } as const;
 
+/** iPhone / iPad (iPadOS reports itself as a Mac with touch). */
+export const isIOS = (): boolean =>
+  typeof navigator !== 'undefined' && (/iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
+
+const NATIVE_KEY = 'sahu.ytIosPlayer';
+/**
+ * iPhone: play YouTube songs in the iPhone's own video player instead of inside the page. That
+ * player turns into iOS's small floating window (picture in picture) when the listener goes to
+ * the home screen, so the video keeps playing and stays visible. Off unless the listener turns it on.
+ */
+export function iosNativeVideo(): boolean {
+  try {
+    return isIOS() && localStorage.getItem(NATIVE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+const engines = new Set<YouTubeEngine>();
+export function setIosNativeVideo(on: boolean): void {
+  try {
+    localStorage.setItem(NATIVE_KEY, on ? '1' : '0');
+  } catch {
+    /* private mode: for this visit only */
+  }
+  for (const e of engines) e.rebuild();
+}
+
 export class YouTubeEngine implements Engine {
   private player: YTPlayer | null = null;
   private ready = false;
@@ -246,7 +273,41 @@ export class YouTubeEngine implements Engine {
 
   private creating: Promise<void> | null = null;
 
-  constructor(private readonly on: EngineEvents) {}
+  constructor(private readonly on: EngineEvents) {
+    engines.add(this);
+  }
+
+  /** The video playing now, so a rebuilt player can carry on with it. */
+  private videoId: string | null = null;
+
+  /** Make the player again (after the iPhone player setting changed), cued where the song was. */
+  rebuild(): void {
+    const id = this.videoId;
+    const at = this.player && this.ready ? this.player.getCurrentTime() || 0 : 0;
+    this.clearGuard();
+    this.stopPolling();
+    try {
+      this.player?.destroy();
+    } catch {
+      /* already gone */
+    }
+    this.player = null;
+    this.ready = false;
+    this.creating = null;
+    this.on.pause();
+    if (!id) return;
+    // a tap on the video starts it again (iOS only opens its own player after a tap)
+    this.ensure()
+      .then(() => {
+        if (this.videoId !== id) return;
+        if (this.ready) this.player?.cueVideoById({ videoId: id, startSeconds: Math.floor(at) });
+        else {
+          this.pendingId = id;
+          this.pendingAutoplay = false;
+        }
+      })
+      .catch(() => undefined);
+  }
 
   /**
    * Start YouTube's player now, without loading any video, so that the first YouTube song does
@@ -275,7 +336,7 @@ export class YouTubeEngine implements Engine {
     this.player = new YT.Player(mount, {
       width: '100%',
       height: '100%',
-      playerVars: { playsinline: 1, rel: 0, modestbranding: 1, origin: window.location.origin },
+      playerVars: { playsinline: iosNativeVideo() ? 0 : 1, rel: 0, modestbranding: 1, origin: window.location.origin },
       events: {
         onReady: () => {
           this.ready = true;
@@ -347,6 +408,7 @@ export class YouTubeEngine implements Engine {
       return;
     }
     this.failed = false;
+    this.videoId = id;
     if (autoplay) {
       this.player.loadVideoById(id);
       this.on.waiting();
@@ -403,6 +465,7 @@ export class YouTubeEngine implements Engine {
     this.clearGuard();
     this.stopPolling();
     this.pendingId = null;
+    this.videoId = null;
     if (this.ready) this.player?.stopVideo();
     this.key = null;
   }

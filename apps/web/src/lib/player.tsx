@@ -2,7 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { trackKey, type Track } from '@sahu/models';
-import { AudioEngine, YouTubeEngine, type Engine, type EngineEvents } from './engines';
+import { AudioEngine, isIOS, YouTubeEngine, type Engine, type EngineEvents } from './engines';
 import { readLocal, writeLocal } from './hooks';
 import { useLibrary } from './library';
 import { music } from './music';
@@ -262,7 +262,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     // YouTube's terms: no background playback. On phones/tablets the video pauses when the app is hidden.
     // Not on iPhone/iPad: iOS itself stops web video when Safari leaves the screen, except in its
     // picture-in-picture window, where the video stays visible. Pausing here would close that window.
-    const iOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const iOS = isIOS();
     const onHidden = () => {
       if (document.visibilityState === 'hidden' && !iOS && activeRef.current === ytRef.current && window.matchMedia('(pointer: coarse)').matches) {
         ytRef.current?.pause();
