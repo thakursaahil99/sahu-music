@@ -199,9 +199,9 @@ export function DjView() {
   const [ui, setUi] = useState<Record<Side, DeckUi>>(perSide(emptyDeck));
   const [live, setLive] = useState<Record<Side, Live>>(perSide(() => noLive));
   const [four, setFour] = useState(false);
-  /** phones and tablets show one part at a time under the deck console */
+  /** phones show one part at a time under the deck console */
   const [tab, setTab] = useState<Tab>('songs');
-  const mob = (t: Tab) => (tab === t ? '' : 'max-xl:hidden');
+  const mob = (t: Tab) => (tab === t ? '' : 'max-md:hidden');
   const stickTop = useStickyTop();
   const sides: Side[] = four ? ALL : ['A', 'B'];
   const sidesRef = useRef(sides);
@@ -882,7 +882,7 @@ export function DjView() {
 
   return (
     <div className="mx-auto max-w-[1500px]">
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 xl:mb-5 xl:items-end xl:gap-3">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 md:mb-5 md:items-end md:gap-3">
         <div>
           <p className="hidden text-[11px] font-bold uppercase tracking-[0.3em] text-pulse md:block">SAHU MUSIC</p>
           <h1 className="font-display text-2xl font-extrabold text-white md:text-4xl">DJ Mode</h1>
@@ -894,7 +894,7 @@ export function DjView() {
           <button type="button" onClick={() => setFour(!four)} className={`chip ${four ? '!bg-pulse !text-white' : ''}`} aria-pressed={four}>
             {four ? '4 decks' : '2 decks'}
           </button>
-          <button type="button" onClick={() => void runAutoMix()} disabled={mixing} className="btn-pulse !px-4 max-xl:!py-2 max-xl:text-sm xl:!px-5">
+          <button type="button" onClick={() => void runAutoMix()} disabled={mixing} className="btn-pulse !px-4 max-md:!py-2 max-md:text-sm md:!px-5">
             <Icon name="shuffle" size={16} /> {mixing ? 'Mixing…' : `Mix now (${mixLen} s)`}
           </button>
         </div>
@@ -909,8 +909,8 @@ export function DjView() {
         </p>
       )}
 
-      {/* phones and tablets: both decks and the crossfader always in view, the rest in tabs */}
-      <div className="sticky z-10 -mx-1 mb-3 rounded-2xl bg-[#0b0b0b]/95 p-2 ring-1 ring-white/10 backdrop-blur xl:hidden" style={{ top: stickTop }}>
+      {/* phones: both decks and the crossfader always in view, the rest in tabs */}
+      <div className="sticky z-10 -mx-1 mb-3 rounded-2xl bg-[#0b0b0b]/95 p-2 ring-1 ring-white/10 backdrop-blur md:hidden" style={{ top: stickTop }}>
         <div className="grid grid-cols-2 gap-2">
           {sides.map((s) => (
             <MiniDeck
@@ -952,7 +952,7 @@ export function DjView() {
       </div>
 
       <AutoMixBar
-        className={autoOn || tab === 'songs' ? '' : 'max-xl:hidden'}
+        className={autoOn || tab === 'songs' ? '' : 'max-md:hidden'}
         on={autoOn}
         mixing={mixing}
         queue={queue}
@@ -974,10 +974,12 @@ export function DjView() {
         }}
       />
 
-      <div className={`grid gap-4 ${four ? 'xl:grid-cols-[minmax(0,1fr)_19rem_minmax(0,1fr)]' : 'xl:grid-cols-[minmax(0,1fr)_15rem_minmax(0,1fr)]'}`}>
+      {/* phones: one part at a time (tabs above); tablets: both decks side by side, the mixer below them;
+          desktops: deck · mixer · deck */}
+      <div className={`grid gap-4 md:grid-cols-2 ${four ? 'xl:grid-cols-[minmax(0,1fr)_19rem_minmax(0,1fr)]' : 'xl:grid-cols-[minmax(0,1fr)_15rem_minmax(0,1fr)]'}`}>
         <DeckPanel {...deckProps('A')} />
         <Mixer
-          className={mob('mixer')}
+          className={`${mob('mixer')} md:order-last md:col-span-2 xl:order-none xl:col-span-1`}
           sides={sides}
           xfade={xfade}
           setXfade={setXfade}
@@ -994,7 +996,7 @@ export function DjView() {
         <DeckPanel {...deckProps('B')} />
       </div>
       {four && (
-        <div className="grid gap-4 xl:mt-4 xl:grid-cols-2">
+        <div className="grid gap-4 md:mt-4 md:grid-cols-2">
           <DeckPanel {...deckProps('C')} />
           <DeckPanel {...deckProps('D')} />
         </div>
@@ -1169,11 +1171,11 @@ function DeckPanel(props: DeckPanelProps) {
   const noWebAudio = kind !== 'audio';
   return (
     <section
-      className={`min-w-0 rounded-3xl bg-gradient-to-b from-white/[0.06] to-white/[0.02] p-3 ring-1 ring-white/10 sm:p-4 ${props.mobileHidden ? 'max-xl:pointer-events-none max-xl:absolute max-xl:h-0 max-xl:w-0 max-xl:overflow-hidden max-xl:p-0 max-xl:ring-0' : ''}`}
+      className={`min-w-0 rounded-3xl bg-gradient-to-b from-white/[0.06] to-white/[0.02] p-3 ring-1 ring-white/10 sm:p-4 ${props.mobileHidden ? 'max-md:pointer-events-none max-md:absolute max-md:h-0 max-md:w-0 max-md:overflow-hidden max-md:p-0 max-md:ring-0' : ''}`}
       aria-label={`Deck ${side}`}
     >
       {/* on phones the console card above already shows the title and time */}
-      <div className="flex items-center gap-3 max-xl:hidden">
+      <div className="flex items-center gap-3 max-md:hidden">
         <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl font-display text-lg font-extrabold text-ink" style={{ background: ACCENT[side] }}>
           {side}
         </span>
@@ -1188,7 +1190,7 @@ function DeckPanel(props: DeckPanelProps) {
       </div>
 
       {/* tempo: BPM (at the current pitch), TAP, ×2 / ÷2, SYNC; key */}
-      <div className="flex flex-wrap items-center gap-1.5 xl:mt-3">
+      <div className="flex flex-wrap items-center gap-1.5 md:mt-3">
         <div className="mr-1 min-w-[5.5rem] rounded-lg bg-black/50 px-2.5 py-1 ring-1 ring-white/10" title={grid ? (grid.source === 'audio' ? 'Tempo found in the song’s audio' : grid.source === 'live' ? 'Tempo measured while the song plays' : 'Tempo tapped by hand') : 'Tempo not known yet: play the song, or tap TAP along with the beat'}>
           <p className="font-mono text-lg font-bold leading-tight tabular-nums text-white">{grid ? (grid.bpm * rate).toFixed(1) : '---.-'}</p>
           <p className="text-[9px] font-bold uppercase tracking-widest text-white/40">BPM {grid ? (grid.source === 'tap' ? '· tapped' : grid.source === 'live' ? '· live' : '· auto') : kind === 'audio' && t ? '· play to detect' : ''}</p>
@@ -1240,7 +1242,7 @@ function DeckPanel(props: DeckPanelProps) {
           className={
             kind !== 'youtube'
               ? 'hidden'
-              : `aspect-video w-full overflow-hidden rounded-2xl bg-black ring-1 ring-white/10 ${props.mobileHidden ? `max-xl:pointer-events-auto max-xl:fixed max-xl:z-40 max-xl:w-36 max-xl:shadow-2xl max-xl:ring-2 ${side === 'A' || side === 'C' ? 'max-xl:left-3' : 'max-xl:right-3'} ${side === 'C' || side === 'D' ? 'max-xl:bottom-[13rem]' : 'max-xl:bottom-[8.5rem]'}` : ''}`
+              : `aspect-video w-full overflow-hidden rounded-2xl bg-black ring-1 ring-white/10 ${props.mobileHidden ? `max-md:pointer-events-auto max-md:fixed max-md:z-40 max-md:w-36 max-md:shadow-2xl max-md:ring-2 ${side === 'A' || side === 'C' ? 'max-md:left-3' : 'max-md:right-3'} ${side === 'C' || side === 'D' ? 'max-md:bottom-[13rem]' : 'max-md:bottom-[8.5rem]'}` : ''}`
           }
           style={props.mobileHidden ? { ['--tw-ring-color' as string]: ACCENT[side] } : undefined}
         >
@@ -1646,10 +1648,10 @@ function Mixer({
       <p className="text-[11px] font-bold uppercase tracking-[0.3em] text-white/50">Mixer</p>
 
       {/* 3-band EQ per channel, the way a club mixer has it */}
-      <div className="mt-3 grid w-full gap-x-1 gap-y-2 max-xl:!grid-cols-1" style={{ gridTemplateColumns: `repeat(${order.length}, minmax(0, 1fr))` }}>
+      <div className="mt-3 grid w-full gap-x-1 gap-y-2 max-md:!grid-cols-1" style={{ gridTemplateColumns: `repeat(${order.length}, minmax(0, 1fr))` }}>
         {order.map((side) => (
-          <div key={side} className="flex flex-col items-center gap-1.5 max-xl:flex-row max-xl:justify-center max-xl:gap-5">
-            <span className="font-display text-sm font-extrabold xl:hidden" style={{ color: ACCENT[side] }}>
+          <div key={side} className="flex flex-col items-center gap-1.5 max-md:flex-row max-md:justify-center max-md:gap-5">
+            <span className="font-display text-sm font-extrabold md:hidden" style={{ color: ACCENT[side] }}>
               {side}
             </span>
             {(['high', 'mid', 'low'] as EqBand[]).map((b) => (
@@ -1718,7 +1720,7 @@ function Sampler({ className = '' }: { className?: string }) {
     setTimeout(() => setHit((h) => (h === id ? null : h)), 160);
   };
   return (
-    <section className={`mt-4 rounded-3xl bg-gradient-to-b from-white/[0.06] to-white/[0.02] p-4 ring-1 ring-white/10 max-xl:mt-0 ${className}`} aria-label="Sampler">
+    <section className={`mt-4 rounded-3xl bg-gradient-to-b from-white/[0.06] to-white/[0.02] p-4 ring-1 ring-white/10 max-md:mt-0 ${className}`} aria-label="Sampler">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="font-display text-lg font-bold text-white">Sampler</h2>
         <label className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-widest text-white/50">
