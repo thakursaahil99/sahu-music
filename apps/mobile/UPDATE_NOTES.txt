@@ -1,0 +1,1 @@
+New: 30 singers with their songs, and a better player. From this version the app has its own permanent signing key: if Android says "App not installed", uninstall the old SAHU MUSIC once and install the new one. Sign in first to keep your favourites and playlists.

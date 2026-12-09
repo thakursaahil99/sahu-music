@@ -44,6 +44,7 @@ const [, appVersion = '1.0.0', appBuild = '1'] = /^version:\s*([\d.]+)\+(\d+)/m.
 const siteUrl =
   (process.env.NEXT_PUBLIC_SITE_URL || '').trim().replace(/^﻿/, '').replace(/\/$/, '') ||
   (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : 'https://sahu-music.vercel.app');
+const notesFile = join(root, 'apps', 'mobile', 'UPDATE_NOTES.txt');
 const apkUrl = (process.env.NEXT_PUBLIC_APK_URL || '').trim();
 const site = siteUrl.startsWith('https://') ? siteUrl : 'https://sahu-music.vercel.app';
 // The published APK is the arm64-v8a split (scripts/build-apk.mjs), whose Android version code,
@@ -62,7 +63,8 @@ writeFileSync(
         : /^https:\/\//.test(apkUrl)
           ? apkUrl
           : `${site}/download/`,
-      notes: '',
+      // shown in the app's update dialog (apps/mobile/UPDATE_NOTES.txt, optional)
+      notes: existsSync(notesFile) ? readFileSync(notesFile, 'utf8').trim().slice(0, 600) : '',
     },
   }) + '\n',
 );

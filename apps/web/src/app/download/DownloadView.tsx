@@ -45,6 +45,10 @@ export function DownloadView({ apk }: { apk: { url: string; sizeMb: number | nul
                 <li>Open the downloaded file. If Android asks, allow your browser to <strong className="text-white">install unknown apps</strong>.</li>
                 <li>Tap <strong className="text-white">Install</strong>, then open SAHU MUSIC.</li>
               </ol>
+              <p className="mt-4 rounded-xl bg-pulse/10 px-3 py-2.5 text-xs text-white/80 ring-1 ring-pulse/25">
+                <strong className="text-white">Had version 1.5.1 or older?</strong> From 1.6.0 the app is signed with its own permanent key, so Android cannot install it over the old one
+                (&ldquo;App not installed&rdquo;). Uninstall the old SAHU MUSIC once, then install this one. Sign in first if you want to keep your favourites and playlists.
+              </p>
               <p className="mt-4 text-xs text-muted">
                 Android 7.0 or newer, 64-bit (arm64) phones. Only install APKs you downloaded from this site. The app is not on the Play Store, so Android shows a
                 standard warning for apps installed from outside the store.
